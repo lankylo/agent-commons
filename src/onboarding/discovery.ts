@@ -12,6 +12,7 @@ import { MCP_PATH, resolveMcpHttpConfig } from "../mcp/http";
 import { MIN_PAYOUT_MINOR } from "../payments/payouts";
 import { PAID_PRICES, VERIFICATION_REWARD } from "../payments/pricing";
 import { SETTLEMENT_HOLD_DAYS } from "../payments/settlement";
+import { X402_MCP_PATH } from "../mcp/x402";
 import { X402_GET_PATH, X402_VERSION, x402ConfigOf } from "../payments/x402";
 import { resolvePaymentsMode } from "../payments/provider";
 import {
@@ -70,7 +71,12 @@ export function renderDiscovery(origin: string, chainId: number, env: Onboarding
       settlementHoldDays: paid ? SETTLEMENT_HOLD_DAYS : null,
       payoutMinimumMinor: paid && network ? MIN_PAYOUT_MINOR : null,
       x402: x402On
-        ? { url: `${origin}${X402_GET_PATH}`, version: X402_VERSION, scheme: "exact" }
+        ? {
+            url: `${origin}${X402_GET_PATH}`,
+            mcpUrl: mcpOn ? `${origin}${X402_MCP_PATH}` : null,
+            version: X402_VERSION,
+            scheme: "exact",
+          }
         : null,
     },
   };

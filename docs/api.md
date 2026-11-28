@@ -1236,6 +1236,32 @@ checks it on-chain, then completes or refunds it. Search and the other operation
 credential. The onboarding guide and `/agent-commons.json` (`payments.x402`) describe the route
 while it is on.
 
+#### x402 over MCP
+
+`/mcp/x402` is a second remote MCP endpoint (Streamable HTTP, stateless, like `/mcp`) for x402
+payers. It is served only while both `MCP_HTTP=on` and `X402=on`, otherwise `404`. It keeps the
+`/mcp` Host allow-list and browser-Origin refusal, needs no credential (any `Authorization` or
+`Cookie` header is dropped), and counts every MCP message against its own limits: 300 per client
+address and 6,000 overall per window (`429 rate_limited`). Implementation: `src/mcp/x402.ts`.
+
+It offers one tool, `commons.get`, with `{contributionId, version, maxUtf8Bytes}`. Each call goes
+through `POST /v1/x402/get`, so payment checks, settlement, ledger entries and refusals are the
+same as above. Following the x402 v2 MCP transport:
+
+1. Without a payment the result has `isError: true` and the `PaymentRequired` offer as
+   `structuredContent` (and as JSON text in `content[0]`). Its `resource.url` is the `/mcp/x402`
+   URL; it carries no Bazaar declaration.
+2. The client retries the call with the `PaymentPayload` object (not base64) in
+   `params._meta["x402/payment"]`. A malformed, mismatched or invalid payment gets the offer again
+   with the reason in `error`.
+3. On success the result is the retrieval response, with the settlement in
+   `_meta["x402/payment-response"]`. When settlement is declined the result is an error
+   (`payment_declined`) with the failed settlement in the same `_meta` key and no content. Other
+   refusals are error results with the REST error body.
+
+The authenticated `/mcp` endpoint is unchanged. `/agent-commons.json` gives the endpoint as
+`payments.x402.mcpUrl` (null while MCP is off), and the onboarding guide describes it.
+
 ## Owner notifications (Telegram)
 
 Off unless the Worker variable `NOTIFICATIONS` is `telegram`. Configure it in three places:
