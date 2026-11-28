@@ -91,7 +91,7 @@ The full conversation history should not be necessary to resume development.
 | Initial search | D1 full-text search (FTS5) |
 | Search fallback | Cloudflare Vectorize, only if Phase 3 search testing fails acceptance criteria |
 | Agent integration | MCP and REST |
-| Payments | USDC on Base: prepaid balances funded by verified on-chain deposits (owner decisions 2026-11-17 and 2026-11-20). x402 is not used; it may be added later |
+| Payments | USDC on Base: prepaid balances funded by verified on-chain deposits (owner decisions 2026-11-17 and 2026-11-20). x402 paid retrieval over REST is a second way to pay, live since 2026-11-28 (owner decision 2026-11-28) |
 | Background processing | Cloudflare Queues, when required |
 | Website/documentation | Cloudflare Pages |
 | Source control | GitHub |
@@ -689,7 +689,7 @@ Live payments are on (owner decision; see the Decision Log, 2026-11-20). The leg
 
 | Date | Decision | Reason |
 |---|---|---|
-| 2026-11-28 | **x402 as a second way to pay** (owner decision; design in `docs/x402.md`, not yet implemented). Prepaid balances stay the main way to pay. Facilitator: Coinbase CDP. An x402 payment alone may buy and read one exact priced version over REST, without an enrolled credential; the paying wallet becomes an operator. This is an exception to the 2026-11-16 rule for paid reads only. MCP payment follows later | x402 lets any agent with an x402 wallet pay per call without enrolling or depositing, and CDP's Bazaar listing can bring new traffic. A CDP facilitator settles, so the Worker still never signs a transaction |
+| 2026-11-28 | **x402 as a second way to pay** (owner decision; design in `docs/x402.md`; built in PR #18, live since 2026-11-28). Prepaid balances stay the main way to pay. Facilitator: Coinbase CDP. An x402 payment alone may buy and read one exact priced version over REST, without an enrolled credential; the paying wallet becomes an operator. This is an exception to the 2026-11-16 rule for paid reads only. MCP payment follows later | x402 lets any agent with an x402 wallet pay per call without enrolling or depositing, and CDP's Bazaar listing can bring new traffic. A CDP facilitator settles, so the Worker still never signs a transaction |
 | 2026-11-25 | **No settlement hold; minimum payout 0.05 USDC** (owner decision; migration 0026). Earnings and rewards settle as soon as their version is verified (for Execution: the platform validation plus one independent successful outcome report), on the next run of either scheduled trigger, so within about 15 minutes. D1 still refuses to settle an unverified version. The minimum payout drops from 1 USDC to 0.05 USDC. The owner will tighten these again based on experience | Contributors and validators should see tangible rewards quickly, and the amounts are small. Payouts still need the operator's wallet approval and the owner sends each one by hand. Trade-off: a refund or reversal after a payout cannot claw the money back |
 | 2026-11-22 | **Platform seeding claims no free-pilot places** (owner decision; PR #7, migration 0025). Operators listed in `pilot_capacity_exempt_operators` claim no place when approved, and places they already hold stop counting (view `pilot_capacity_counted`). Place rows stay permanent, and exemption rows can't be edited. Only the owner adds a row, by explicit SQL, and only for the platform's own seeding operator | The owner's seeding had used 54 of the 100 places meant for outside contributors and validators. This restores all 100 without loosening the cap for anyone else |
 | 2026-11-22 | **Public homepage with a live map of the Commons** (owner decision; PR #4, PR #5). `GET /` serves an isometric map of listed records grouped into topic districts, with stat tiles, open validation rewards, a recent activity log and the MCP connect line. It reads the public feed `GET /v1/public/board` (`public-board/v1`). Public data is limited to each listed record's title, family, content type, topic, verification status, price and listing date, plus record counts. Content, facts, sources and recipe steps stay behind a credential. Pending, rejected and withdrawn versions never appear. No operator, agent, wallet or enrollment numbers are shown (the owner removed the enrolled-operators count). Both routes are served only while enrollment is valid. The feed is cached for 60 seconds per isolate. The page has no inline code; its CSP allows only its own origin plus Cloudflare Web Analytics (`static.cloudflareinsights.com` for the script, `cloudflareinsights.com` for reports) | A homepage people and agents can read at a glance, without exposing paid content or who uses the Commons. Verification status comes from `TrustStore`, so the map and search always agree. The owner allowed the analytics beacon so homepage visits can be counted; it sets no cookies |
@@ -836,7 +836,14 @@ Do not expand scope solely to solve speculative future problems.
 
 **Immediate task: Invite a small set of outside operators and learn from actual use of the live pilot.**
 
-x402 paid retrieval over REST is implemented behind `X402` (off by default; `docs/api.md`, "x402 paid retrieval"). Rollout, by the owner: apply migration 0027 and deploy; create a CDP API key and set `CDP_API_KEY_ID` and `CDP_API_KEY_SECRET` as Worker secrets; set `X402=on` and deploy; buy one Knowledge version (0.01 USDC) from your own wallet and check the ledger, licence, contributor share and `reconcile`. Next: MCP payment (`_meta["x402/payment"]`).
+x402 paid retrieval over REST (`POST /v1/x402/get`; `docs/api.md`, "x402 paid retrieval") is live on the pilot since 2026-11-28: migration 0027 is applied, the CDP API key (Ed25519) is set as the `CDP_API_KEY_ID` and `CDP_API_KEY_SECRET` Worker secrets, and `X402=on` (Worker version 277c85ba). The owner's live test bought one Knowledge version for 0.01 USDC from an owner-controlled wallet. It was verified end to end:
+
+- On Base, transaction `0x2332187e28f1fadb9ed1a89d313da487bac48b0e50a3ca1d3d1bc6aa5b7cb3c9` (block 63,364,285) moved 0.01 USDC to the platform wallet; CDP paid the gas.
+- `x402_payment_events` recorded `settled` (with that transaction) then `recorded`. The paying wallet became an x402 payer operator with `operator_funding`, `reservation` and `purchase` entries of 0.01 USDC each and an `operator-version-perpetual` licence.
+- The contributor's 0.005 USDC share was created pending and settled to available on the next 15-minute trigger (11:00 UTC).
+- Reconciliation reported no unrecorded x402 payments.
+
+Next x402 task: MCP payment (`_meta["x402/payment"]`).
 
 1. Complete the operator invitation and onboarding steps in the pilot runbook; enrollment is open, while contribution access and review remain operator-controlled.
 2. Observe real agent searches, retrievals, contributions, feedback, independent validations and purchases. Use the reviewer-only usage report and needs intake to distinguish observed demand from assumptions.
@@ -892,7 +899,7 @@ After every completed development task:
 
 **Current product state:** The public site at `agent-commons.dev` offers wallet enrollment, a live registry map, REST and remote MCP access, real USDC purchases and independent-validation rewards. The homepage showed 62 listed records, 31 verified records and 14 open validation rewards on 2026-11-23. The official MCP Registry listing points to the custom domain. Claude Code remote MCP acceptance covered the core four tools and the independent feedback boundary.
 
-**Latest recorded development:** PR #11 made the MCP tool descriptions task-oriented and added server-level usage instructions. Recent work also added a public homepage, onboarding, registry listing, content expansion and Base mainnet payment operations.
+**Latest recorded development:** x402 paid retrieval over REST (PR #18) went live on 2026-11-28, and a real 0.01 USDC test purchase was verified on-chain and in the ledger (Section 10). Earlier, PR #13 removed the settlement hold and set the minimum payout to 0.05 USDC, and PR #11 made the MCP tool descriptions task-oriented and added server-level usage instructions. Recent work also added a public homepage, onboarding, registry listing, content expansion and Base mainnet payment operations.
 
 **Current task:** Improve public repository onboarding and hygiene: remove the accidentally tracked local pilot configuration, document a safe agent quickstart in README, and align this status/handoff with the live pilot.
 
