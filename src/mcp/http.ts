@@ -61,11 +61,11 @@ export interface McpHttpDependencies {
   readonly toolEnv: (agentId: string) => unknown;
 }
 
-function jsonRpcError(status: number, code: number, message: string, headers?: HeadersInit) {
+export function jsonRpcError(status: number, code: number, message: string, headers?: HeadersInit) {
   return Response.json({ jsonrpc: "2.0", id: null, error: { code, message } }, { status, headers });
 }
 
-function restError(status: number, code: string, message: string, headers?: HeadersInit) {
+export function restError(status: number, code: string, message: string, headers?: HeadersInit) {
   return Response.json({ error: { code, message } }, { status, headers });
 }
 
@@ -77,7 +77,7 @@ function bearerCredential(request: Request): string | null {
 }
 
 /** Reads at most `limit` bytes; returns null when the body is larger. */
-async function readBoundedText(request: Request, limit: number): Promise<string | null> {
+export async function readBoundedText(request: Request, limit: number): Promise<string | null> {
   const declared = request.headers.get("Content-Length");
   if (declared !== null) {
     const length = Number(declared);
@@ -106,7 +106,7 @@ async function readBoundedText(request: Request, limit: number): Promise<string 
   return new TextDecoder().decode(bytes);
 }
 
-function hostIsAllowed(request: Request, allowed: string[]): boolean {
+export function hostIsAllowed(request: Request, allowed: string[]): boolean {
   // Workers always set Host; the URL hostname must agree with the same allow-list.
   const header = request.headers.get("Host");
   if (header !== null && !validateHostHeader(header, allowed).ok) return false;

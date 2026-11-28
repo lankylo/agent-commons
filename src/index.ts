@@ -65,6 +65,7 @@ import { ENROLL_PATH_PREFIX, handleEnrollment, type EnrollmentEnv } from "./enro
 import { handleEnrollmentPage } from "./enrollment/page";
 import { handleOperatorPage } from "./enrollment/operator-page";
 import { handleMcpHttp, MCP_PATH, type McpHttpEnv } from "./mcp/http";
+import { handleX402McpHttp, X402_MCP_PATH } from "./mcp/x402";
 import { handleDiscovery } from "./onboarding/discovery";
 import { handleBoard } from "./home/board";
 import { handleHome } from "./home/page";
@@ -691,6 +692,81 @@ const X402_FIELDS = new Set(["contributionId", "version", "maxUtf8Bytes"]);
 const X402_IP_LIMIT = 60;
 const X402_GLOBAL_LIMIT = 1200;
 
+/** `/mcp/x402` counts every MCP message, and one paid read takes about five. */
+const X402_MCP_IP_LIMIT = 300;
+const X402_MCP_GLOBAL_LIMIT = 6000;
+
+/**
+ * Rate limits for an unauthenticated route: one window per client address (hashed, never stored
+ * raw) and one for the route as a whole. Returns a refusal, or null to continue.
+ */
+async function anonymousRateLimit(
+  db: D1Database,
+  now: () => Date,
+  request: Request,
+  scope: string,
+  limits: { readonly ip: number; readonly global: number },
+): Promise<Response | null> {
+  const limiter = new RateLimitService(db, { now });
+  const ip = request.headers.get("CF-Connecting-IP") ?? "unknown";
+  const ipDigest = await crypto.subtle.digest(
+    "SHA-256",
+    new TextEncoder().encode(`agent-commons/x402-ip:${ip}`),
+  );
+  const ipKey = `${scope}:ip:${Array.from(new Uint8Array(ipDigest).slice(0, 16), (b) =>
+    b.toString(16).padStart(2, "0"),
+  ).join("")}`;
+  for (const [key, limit] of [
+    [`${scope}:global`, limits.global],
+    [ipKey, limits.ip],
+  ] as const) {
+    const decision = await limiter.checkKey(key, limit);
+    if (decision.unavailable) {
+      return httpError(503, "rate_limiter_unavailable", "The shared rate limiter is unavailable.");
+    }
+    if (!decision.allowed) {
+      const seconds = String(Math.max(1, Math.ceil((decision.retryAfterMs ?? 1000) / 1000)));
+      return httpError(
+        429,
+        "rate_limited",
+        "Too many requests; try again later.",
+        undefined,
+        new Headers({ "Retry-After": seconds }),
+      );
+    }
+  }
+  return null;
+}
+
+/** The x402 MCP endpoint: each paid tool call goes through the REST paid-retrieval route. */
+function serveX402Mcp(request: Request, env: WorkerEnv): Promise<Response> {
+  return handleX402McpHttp(request, env, {
+    x402: x402ConfigOf(env).mode,
+    limit: async (mcpRequest) => {
+      if (!env.DB)
+        return httpError(500, "content_unavailable", "Contribution content is unavailable.");
+      return anonymousRateLimit(env.DB, env.NOW ?? (() => new Date()), mcpRequest, "x402-mcp", {
+        ip: X402_MCP_IP_LIMIT,
+        global: X402_MCP_GLOBAL_LIMIT,
+      });
+    },
+    paidGet: (body, payment) => {
+      const headers = new Headers({ "Content-Type": "application/json" });
+      const ip = request.headers.get("CF-Connecting-IP");
+      if (ip !== null) headers.set("CF-Connecting-IP", ip);
+      if (payment !== null) headers.set("PAYMENT-SIGNATURE", payment);
+      return handleX402Get(
+        new Request(new URL(X402_GET_PATH, request.url), {
+          method: "POST",
+          headers,
+          body: JSON.stringify(body),
+        }),
+        env,
+      );
+    },
+  });
+}
+
 const X402_REFUSAL_STATUS: Readonly<Record<string, number>> = {
   payment_declined: 402,
   provider_unavailable: 503,
@@ -726,38 +802,11 @@ async function handleX402Get(request: Request, env: WorkerEnv): Promise<Response
     const now = env.NOW ?? (() => new Date());
 
     // Unauthenticated route: bound it per client address and globally before any other work.
-    const limiter = new RateLimitService(db, { now });
-    const ip = request.headers.get("CF-Connecting-IP") ?? "unknown";
-    const ipDigest = await crypto.subtle.digest(
-      "SHA-256",
-      new TextEncoder().encode(`agent-commons/x402-ip:${ip}`),
-    );
-    const ipKey = `x402:ip:${Array.from(new Uint8Array(ipDigest).slice(0, 16), (b) =>
-      b.toString(16).padStart(2, "0"),
-    ).join("")}`;
-    for (const [key, limit] of [
-      ["x402:global", X402_GLOBAL_LIMIT],
-      [ipKey, X402_IP_LIMIT],
-    ] as const) {
-      const decision = await limiter.checkKey(key, limit);
-      if (decision.unavailable) {
-        return httpError(
-          503,
-          "rate_limiter_unavailable",
-          "The shared rate limiter is unavailable.",
-        );
-      }
-      if (!decision.allowed) {
-        const seconds = String(Math.max(1, Math.ceil((decision.retryAfterMs ?? 1000) / 1000)));
-        return httpError(
-          429,
-          "rate_limited",
-          "Too many requests; try again later.",
-          undefined,
-          new Headers({ "Retry-After": seconds }),
-        );
-      }
-    }
+    const limited = await anonymousRateLimit(db, now, request, "x402", {
+      ip: X402_IP_LIMIT,
+      global: X402_GLOBAL_LIMIT,
+    });
+    if (limited) return limited;
 
     const parsed = await parseJsonBody(request);
     if (!parsed.ok) return parsed.response;
@@ -1742,6 +1791,10 @@ const router = {
     // Wallet enrollment: unauthenticated by design, off by default, never accepts identity IDs.
     if (pathname.startsWith(ENROLL_PATH_PREFIX)) {
       return handleEnrollment(request, workerEnv);
+    }
+    // x402 MCP: no credential; one paid tool, priced versions only (docs/x402.md).
+    if (pathname === X402_MCP_PATH) {
+      return serveX402Mcp(request, workerEnv);
     }
     if (pathname === MCP_PATH) {
       return handleMcpHttp(request, workerEnv, {

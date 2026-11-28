@@ -244,6 +244,11 @@ function decodeBase64Json(value: string): unknown {
   }
 }
 
+/** Decodes a base64 JSON x402 header (such as `PAYMENT-RESPONSE`); null when it is malformed. */
+export function decodeHeader(value: string): unknown {
+  return decodeBase64Json(value);
+}
+
 const isRecord = (v: unknown): v is Record<string, unknown> =>
   typeof v === "object" && v !== null && !Array.isArray(v);
 const ADDRESS = /^0x[0-9a-fA-F]{40}$/;

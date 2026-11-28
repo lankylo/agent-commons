@@ -2,6 +2,7 @@ import { execFileSync } from "node:child_process";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { Client, StreamableHTTPClientTransport } from "@modelcontextprotocol/client";
 import { getPlatformProxy, type PlatformProxy } from "wrangler";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { IdentityRepository } from "../src/identity/repository";
@@ -16,6 +17,8 @@ import {
   type SettleResult,
   type VerifyResult,
 } from "../src/payments/x402";
+import { renderDiscovery } from "../src/onboarding/discovery";
+import { renderOnboarding } from "../src/onboarding/document";
 import { HTTPBIN_EXECUTION_SEED, HTTPBIN_KNOWLEDGE_SEED } from "../src/seed/httpbin";
 import worker from "../src/index";
 import { listVersion } from "./helpers/quality";
@@ -125,13 +128,12 @@ async function record(family: "knowledge" | "execution", verified = true): Promi
 const wallet = () => `0x${(++counter).toString(16).padStart(40, "0")}`;
 const nonce = () => `0x${(++counter).toString(16).padStart(64, "0")}`;
 
-function signature(
-  from: string,
-  amount: number,
-  options: { nonce?: string; payTo?: string; acceptedAmount?: number } = {},
-): string {
+type PaymentOptions = { nonce?: string; payTo?: string; acceptedAmount?: number };
+
+/** A v2 `exact` PaymentPayload (the facilitator is faked, so the signature is a placeholder). */
+function paymentPayload(from: string, amount: number, options: PaymentOptions = {}): Json {
   const payTo = options.payTo ?? PAY_TO;
-  const payload = {
+  return {
     x402Version: 2,
     resource: { url: "https://example.com/v1/x402/get" },
     accepted: {
@@ -155,7 +157,11 @@ function signature(
       },
     },
   };
-  return Buffer.from(JSON.stringify(payload)).toString("base64");
+}
+
+/** The same payload as the HTTP transport's `PAYMENT-SIGNATURE` header. */
+function signature(from: string, amount: number, options: PaymentOptions = {}): string {
+  return Buffer.from(JSON.stringify(paymentPayload(from, amount, options))).toString("base64");
 }
 
 const decode = (header: string | null): Json =>
@@ -480,6 +486,186 @@ describe("x402 paid retrieval", () => {
     );
     expect(response.status).toBe(200);
     expect(facilitator.settles).toBe(0);
+  });
+});
+
+describe("x402 over MCP", () => {
+  const MCP_URL = "https://example.com/mcp/x402";
+  const mcpEnv = (facilitator: Facilitator, overrides: Json = {}) =>
+    env(facilitator, { MCP_HTTP: "on", MCP_ALLOWED_HOSTNAMES: "example.com", ...overrides });
+
+  async function connect(bindings: Json): Promise<Client> {
+    const transport = new StreamableHTTPClientTransport(new URL(MCP_URL), {
+      fetch: (url: string | URL, init?: RequestInit) => {
+        const headers = new Headers(init?.headers);
+        headers.set("CF-Connecting-IP", "192.0.2.7");
+        return worker.fetch(new Request(url, { ...init, headers }), bindings);
+      },
+    });
+    const client = new Client({ name: "x402-mcp-test", version: "1.0.0" });
+    await client.connect(transport);
+    return client;
+  }
+
+  async function paidGet(client: Client, id: string, payment?: unknown): Promise<Json> {
+    return (await client.callTool({
+      name: "commons.get",
+      arguments: target(id),
+      ...(payment === undefined ? {} : { _meta: { "x402/payment": payment } }),
+    } as never)) as Json;
+  }
+
+  const post = (bindings: Json, url = MCP_URL) =>
+    worker.fetch(
+      new Request(url, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Accept: "application/json, text/event-stream",
+        },
+        body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/list", params: {} }),
+      }),
+      bindings,
+    );
+
+  it("offers one paid tool without a credential and returns the offer as an error result", async () => {
+    const facilitator = new FakeFacilitator();
+    const client = await connect(mcpEnv(facilitator));
+    try {
+      const { tools } = await client.listTools();
+      expect(tools.map((t) => t.name)).toEqual(["commons.get"]);
+
+      const result = await paidGet(client, await record("knowledge"));
+      expect(result.isError).toBe(true);
+      const offer = result.structuredContent as Json;
+      expect(JSON.parse(result.content[0].text)).toEqual(offer);
+      expect(offer.x402Version).toBe(2);
+      expect(offer.accepts).toEqual([
+        expect.objectContaining({
+          scheme: "exact",
+          network: "eip155:8453",
+          amount: String(KNOWLEDGE_PRICE),
+          payTo: PAY_TO,
+        }),
+      ]);
+      expect(offer.resource.url).toBe(MCP_URL);
+      expect(offer.extensions).toBeUndefined();
+      expect(facilitator.verifies).toBe(0);
+    } finally {
+      await client.close();
+    }
+  });
+
+  it("settles a payment in _meta, records the purchase and returns the settlement", async () => {
+    const facilitator = new FakeFacilitator();
+    const id = await record("knowledge");
+    const payer = wallet();
+    const client = await connect(mcpEnv(facilitator));
+    try {
+      const result = await paidGet(client, id, paymentPayload(payer, KNOWLEDGE_PRICE));
+      expect(result.isError, JSON.stringify(result)).toBeFalsy();
+      expect(result.structuredContent.data.schemaVersion).toBe("retrieval-response/v1");
+      expect(result._meta["x402/payment-response"]).toMatchObject({
+        success: true,
+        transaction: `0x${"cd".repeat(32)}`,
+        network: "eip155:8453",
+        payer,
+      });
+      expect(facilitator.settles).toBe(1);
+
+      const events = await db
+        .prepare(
+          "SELECT e.event FROM x402_payment_events e JOIN x402_payments p ON p.nonce = e.nonce WHERE p.payer = ? ORDER BY e.event_id",
+        )
+        .bind(payer)
+        .all<{ event: string }>();
+      expect(events.results.map((e) => e.event)).toEqual(["settled", "recorded"]);
+      const account = (await accountOf(payer))!;
+      const licence = await db
+        .prepare(
+          "SELECT 1 FROM purchase_entitlements WHERE operator_id = ? AND contribution_id = ?",
+        )
+        .bind(account.operator_id, id)
+        .first();
+      expect(licence).not.toBeNull();
+
+      // Bought already: a fresh authorization reads it again without settling.
+      const again = await paidGet(client, id, paymentPayload(payer, KNOWLEDGE_PRICE));
+      expect(again.isError).toBeFalsy();
+      expect(again._meta?.["x402/payment-response"]).toBeUndefined();
+      expect(facilitator.settles).toBe(1);
+
+      const counted = await db
+        .prepare("SELECT COUNT(*) AS n FROM rate_limit_windows WHERE scope LIKE 'x402-mcp:%'")
+        .first<{ n: number }>();
+      expect(counted!.n).toBeGreaterThan(0);
+    } finally {
+      await client.close();
+    }
+  });
+
+  it("refuses malformed or mismatched payments before calling the facilitator", async () => {
+    const facilitator = new FakeFacilitator();
+    const id = await record("knowledge");
+    const client = await connect(mcpEnv(facilitator));
+    try {
+      const malformed = await paidGet(client, id, "not a payload");
+      expect(malformed.isError).toBe(true);
+      expect(malformed.structuredContent.error).toBe("invalid_payment");
+      expect(malformed.structuredContent.accepts).toHaveLength(1);
+
+      const cheap = await paidGet(client, id, paymentPayload(wallet(), 1));
+      expect(cheap.isError).toBe(true);
+      expect(cheap.structuredContent.error).toBe("requirements_mismatch");
+      expect(facilitator.verifies).toBe(0);
+    } finally {
+      await client.close();
+    }
+  });
+
+  it("returns a declined settlement as an error with the settlement, and no content", async () => {
+    const facilitator = new FakeFacilitator();
+    facilitator.settleResult = {
+      success: false,
+      errorReason: "insufficient_funds",
+      transaction: "",
+      network: "eip155:8453",
+    };
+    const client = await connect(mcpEnv(facilitator));
+    try {
+      const result = await paidGet(
+        client,
+        await record("knowledge"),
+        paymentPayload(wallet(), KNOWLEDGE_PRICE),
+      );
+      expect(result.isError).toBe(true);
+      expect(result.structuredContent.error.code).toBe("payment_declined");
+      expect(result.structuredContent.data).toBeUndefined();
+      expect(result._meta["x402/payment-response"]).toMatchObject({ success: false });
+    } finally {
+      await client.close();
+    }
+  });
+
+  it("is hidden unless both MCP and x402 are on, and keeps the Host allow-list", async () => {
+    const facilitator = new FakeFacilitator();
+    expect((await post(mcpEnv(facilitator))).status).toBe(200);
+    expect((await post(mcpEnv(facilitator, { X402: undefined }))).status).toBe(404);
+    expect((await post(mcpEnv(facilitator, { MCP_HTTP: undefined }))).status).toBe(404);
+    expect((await post(mcpEnv(facilitator, { X402: "maybe" }))).status).toBe(503);
+    expect((await post(mcpEnv(facilitator), "https://other.example/mcp/x402")).status).toBe(403);
+  });
+
+  it("is listed in discovery and onboarding when it is on", () => {
+    const on = mcpEnv(new FakeFacilitator());
+    expect(renderDiscovery("https://example.com", 8453, on).payments.x402?.mcpUrl).toBe(MCP_URL);
+    const guide = renderOnboarding("https://example.com", 8453, on);
+    expect(guide).toContain(MCP_URL);
+    expect(guide).toContain('_meta["x402/payment"]');
+
+    const restOnly = { ...on, MCP_HTTP: undefined };
+    expect(renderDiscovery("https://example.com", 8453, restOnly).payments.x402?.mcpUrl).toBeNull();
+    expect(renderOnboarding("https://example.com", 8453, restOnly)).not.toContain(MCP_URL);
   });
 });
 

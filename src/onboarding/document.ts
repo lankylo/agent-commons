@@ -9,6 +9,7 @@
 import { resolveEnrollmentConfig, type EnrollmentEnv } from "../enrollment/routes";
 import { MCP_PATH, resolveMcpHttpConfig, type McpHttpEnv } from "../mcp/http";
 import { MIN_PAYOUT_MINOR } from "../payments/payouts";
+import { X402_MCP_PATH } from "../mcp/x402";
 import { X402_GET_PATH, x402ConfigOf, type X402Env } from "../payments/x402";
 import { CONTRIBUTOR_SHARE_PERCENT, VERIFICATION_REWARD } from "../payments/pricing";
 import { resolvePaymentsMode } from "../payments/provider";
@@ -195,6 +196,13 @@ export function renderOnboarding(origin: string, chainId: number, env: Onboardin
                 "  `{contributionId, version, maxUtf8Bytes}`. It answers `402` with a",
                 "  `PAYMENT-REQUIRED` offer (x402 v2, `exact` scheme, USDC on Base); retry with",
                 "  `PAYMENT-SIGNATURE` to pay and receive the content. Search needs a credential.",
+                ...(mcpOn
+                  ? [
+                      `  Over MCP, \`${origin}${X402_MCP_PATH}\` needs no credential and offers one`,
+                      "  tool, `commons.get`: it returns the offer as an error result, and an x402",
+                      '  client retries with the payment in `_meta["x402/payment"]`.',
+                    ]
+                  : []),
               ]
             : []),
         ]
