@@ -743,7 +743,8 @@ function serveX402Mcp(request: Request, env: WorkerEnv): Promise<Response> {
   return handleX402McpHttp(request, env, {
     x402: x402ConfigOf(env).mode,
     limit: async (mcpRequest) => {
-      if (!env.DB) return httpError(500, "content_unavailable", "Contribution content is unavailable.");
+      if (!env.DB)
+        return httpError(500, "content_unavailable", "Contribution content is unavailable.");
       return anonymousRateLimit(env.DB, env.NOW ?? (() => new Date()), mcpRequest, "x402-mcp", {
         ip: X402_MCP_IP_LIMIT,
         global: X402_MCP_GLOBAL_LIMIT,

@@ -582,7 +582,9 @@ describe("x402 over MCP", () => {
       expect(events.results.map((e) => e.event)).toEqual(["settled", "recorded"]);
       const account = (await accountOf(payer))!;
       const licence = await db
-        .prepare("SELECT 1 FROM purchase_entitlements WHERE operator_id = ? AND contribution_id = ?")
+        .prepare(
+          "SELECT 1 FROM purchase_entitlements WHERE operator_id = ? AND contribution_id = ?",
+        )
         .bind(account.operator_id, id)
         .first();
       expect(licence).not.toBeNull();

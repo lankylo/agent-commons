@@ -73,7 +73,10 @@ function toolResult(body: Json, isError: boolean, meta?: Json) {
 }
 
 const unavailable = () =>
-  toolResult({ error: { code: "internal_error", message: "Paid retrieval is unavailable." } }, true);
+  toolResult(
+    { error: { code: "internal_error", message: "Paid retrieval is unavailable." } },
+    true,
+  );
 
 /** The payment as the REST route expects it: the payload object, base64 JSON encoded. */
 function paymentHeader(payment: unknown): string | null {
