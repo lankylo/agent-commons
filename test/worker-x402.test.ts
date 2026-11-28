@@ -18,6 +18,7 @@ import {
   type VerifyResult,
 } from "../src/payments/x402";
 import { renderDiscovery } from "../src/onboarding/discovery";
+import { X402_MCP_PAYMENT_REQUIRED } from "../src/mcp/x402";
 import { renderOnboarding } from "../src/onboarding/document";
 import { HTTPBIN_EXECUTION_SEED, HTTPBIN_KNOWLEDGE_SEED } from "../src/seed/httpbin";
 import worker from "../src/index";
@@ -550,6 +551,8 @@ describe("x402 over MCP", () => {
       ]);
       expect(offer.resource.url).toBe(MCP_URL);
       expect(offer.extensions).toBeUndefined();
+      expect(offer.error).toBe(X402_MCP_PAYMENT_REQUIRED);
+      expect(offer.error).not.toContain("PAYMENT-SIGNATURE");
       expect(facilitator.verifies).toBe(0);
     } finally {
       await client.close();

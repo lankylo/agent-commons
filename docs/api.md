@@ -1250,7 +1250,8 @@ same as above. Following the x402 v2 MCP transport:
 
 1. Without a payment the result has `isError: true` and the `PaymentRequired` offer as
    `structuredContent` (and as JSON text in `content[0]`). Its `resource.url` is the `/mcp/x402`
-   URL; it carries no Bazaar declaration.
+   URL, its `error` says to retry with the payment in `_meta["x402/payment"]`, and it carries no
+   Bazaar declaration.
 2. The client retries the call with the `PaymentPayload` object (not base64) in
    `params._meta["x402/payment"]`. A malformed, mismatched or invalid payment gets the offer again
    with the reason in `error`.
