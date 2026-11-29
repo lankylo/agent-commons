@@ -11,6 +11,13 @@
   // "routes": [{ "pattern": "<DOMAIN>", "custom_domain": true }] and keep "workers_dev": true, or
   // Wrangler switches the workers.dev address off. Put both hostnames in MCP_ALLOWED_HOSTNAMES and
   // set ENROLLMENT_DOMAIN and ENROLLMENT_URI to the custom domain.
+  // Workers Logs: the Worker's own warnings and errors (such as reconciliation_alert), 7 days.
+  // Preflight requires invocation_logs and traces off: incoming requests carry agent credentials
+  // and x402 payments, and outgoing calls carry the facilitator JWT and the Telegram bot token.
+  "observability": {
+    "logs": { "enabled": true, "head_sampling_rate": 1, "invocation_logs": false, "persist": true },
+    "traces": { "enabled": false },
+  },
   "d1_databases": [
     {
       "binding": "DB",

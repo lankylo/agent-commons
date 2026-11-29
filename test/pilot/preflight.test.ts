@@ -100,6 +100,29 @@ describe("pilot preflight", () => {
     expect(run(config({ vars: OPEN }), "pilot")).toEqual({ ok: true, errors: [] });
   });
 
+  it("allows Workers Logs but never request logs or traces", () => {
+    const logs = { enabled: true, head_sampling_rate: 1, invocation_logs: false, persist: true };
+    const ok = (observability: unknown) => run(config({ top: { observability } }));
+    expect(ok({ logs })).toEqual({ ok: true, errors: [] });
+    expect(ok({ logs, traces: { enabled: false } })).toEqual({ ok: true, errors: [] });
+    const t = parseJsonc(template) as Record<string, unknown>;
+    expect(ok(t["observability"])).toEqual({ ok: true, errors: [] });
+
+    const cases: Array<[unknown, RegExp]> = [
+      [{ logs: { ...logs, invocation_logs: true } }, /invocation_logs/],
+      [{ logs: { enabled: true } }, /invocation_logs/],
+      [{ enabled: true }, /invocation_logs/],
+      [{ logs, traces: { enabled: true } }, /traces\.enabled/],
+      [{ logs, traces: {} }, /traces\.enabled/],
+      ["on", /observability: must be an object/],
+    ];
+    for (const [observability, pattern] of cases) {
+      const r = ok(observability);
+      expect(r.ok).toBe(false);
+      expect(r.errors.join("\n")).toMatch(pattern);
+    }
+  });
+
   it.each([
     ["missing D1 id", { db: { database_id: undefined } }, /database_id/],
     ["placeholder D1 id", { db: { database_id: "<D1_DATABASE_ID>" } }, /database_id/],

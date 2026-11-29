@@ -1164,7 +1164,8 @@ The report covers:
 
 `ok` is false when any alert is critical or a warning. A scheduled run with alerts also writes one
 `reconciliation_alert` line (codes and severities only) to the Worker logs, where `wrangler tail`
-or Workers observability can pick it up. Telegram alerts are planned to build on the same report.
+or Workers Logs can pick it up. The pilot template turns Workers Logs on (kept 7 days) with
+request logs and traces off, since requests and outgoing calls carry credentials. Telegram alerts are planned to build on the same report.
 
 ### Payouts
 
@@ -1592,7 +1593,9 @@ invalid `PILOT_MODE`/`ENROLLMENT`/`REVIEW_INTERFACE`/`NEEDS_INTAKE`/`MCP_HTTP`, 
 state in `initial`, invalid enrollment domain/URI/chain ID, `ENROLLMENT=on` without
 `REVIEW_INTERFACE=on` or `PILOT_MODE=off`, a missing/invalid `REVIEWER_ID`, secret-like variable
 names or values (reviewer-token shape, `ac1_` credentials, 32-byte hex keys, PEM keys, bearer
-values), and migrations that are not contiguous through 0023. It cannot see Worker secrets; the
+values), an `observability` block that turns on request logs (`logs.invocation_logs` must be
+`false`) or traces (`traces.enabled` must be `false` when present), and migrations that are not
+contiguous through 0023. It cannot see Worker secrets; the
 reviewer token is checked only when you set it.
 
 ### Manual sequence: create and deploy closed
