@@ -401,6 +401,27 @@ function checkMigrations(files: readonly string[], errors: string[]): void {
   }
 }
 
+/**
+ * Workers Logs may stay on for the Worker's own warnings and errors, but nothing may record
+ * request or subrequest details: incoming requests carry agent credentials and x402 payments,
+ * and outgoing calls carry the facilitator JWT and, in the Telegram URL, the bot token.
+ */
+function checkObservability(value: unknown, errors: string[]): void {
+  if (value === undefined) return;
+  if (!isRecord(value)) {
+    errors.push("observability: must be an object");
+    return;
+  }
+  const logs = value["logs"];
+  if (!isRecord(logs) || logs["invocation_logs"] !== false) {
+    errors.push("observability.logs.invocation_logs: must be false (requests carry credentials)");
+  }
+  const traces = value["traces"];
+  if (traces !== undefined && (!isRecord(traces) || traces["enabled"] !== false)) {
+    errors.push("observability.traces.enabled: must be false (subrequests carry secrets)");
+  }
+}
+
 export function preflight(input: PreflightInput): PreflightResult {
   const errors: string[] = [];
   let config: unknown;
@@ -421,6 +442,7 @@ export function preflight(input: PreflightInput): PreflightResult {
   }
   scanForSecrets(config, "config", errors);
   checkBindings(config, errors);
+  checkObservability(config["observability"], errors);
 
   const vars = config["vars"];
   if (!isRecord(vars)) {
