@@ -27,6 +27,13 @@ export const X402_VERSION = 2;
 /** The paid retrieval route. */
 export const X402_GET_PATH = "/v1/x402/get";
 
+// The listed httpbin Knowledge seed on the live pilot.
+export const X402_SAMPLE_TARGET = {
+  contributionId: "02da40ea-dcdc-4602-825d-109992e148ca",
+  version: 1,
+  maxUtf8Bytes: 20_000,
+} as const;
+
 /** CAIP-2 network and the USDC EIP-712 domain for each deposit network. */
 const NETWORK_INFO: Readonly<
   Record<string, { readonly caip2: string; readonly name: string; readonly version: string }>
@@ -164,6 +171,7 @@ export function paymentRequiredBody(
   resourceUrl: string,
   requirements: PaymentRequirements,
   error: string,
+  target: { contributionId: string; version: number; maxUtf8Bytes: number },
 ): Record<string, unknown> {
   return {
     x402Version: X402_VERSION,
@@ -181,11 +189,7 @@ export function paymentRequiredBody(
             type: "http",
             method: "POST",
             bodyType: "json",
-            body: {
-              contributionId: "<contributionId from search>",
-              version: 1,
-              maxUtf8Bytes: 20000,
-            },
+            body: target,
           },
           output: { type: "json", example: { data: { schemaVersion: "retrieval-response/v1" } } },
         },
