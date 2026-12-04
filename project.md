@@ -843,6 +843,8 @@ x402 paid retrieval over REST (`POST /v1/x402/get`; `docs/api.md`, "x402 paid re
 - The contributor's 0.005 USDC share was created pending and settled to available on the next 15-minute trigger (11:00 UTC).
 - Reconciliation reported no unrecorded x402 payments.
 
+The Bazaar probe change is verified locally. An empty unsigned REST request now quotes the listed httpbin Knowledge sample. Signed requests still require an explicit record ID, version and response budget. After deployment, re-run the Coinbase validator and check the active catalog.
+
 Next x402 task: MCP payment (`_meta["x402/payment"]`).
 
 1. Complete the operator invitation and onboarding steps in the pilot runbook; enrollment is open, while contribution access and review remain operator-controlled.
@@ -901,7 +903,7 @@ After every completed development task:
 
 **Latest recorded development:** x402 paid retrieval over REST (PR #18) went live on 2026-11-28, and a real 0.01 USDC test purchase was verified on-chain and in the ledger (Section 10). Earlier, PR #13 removed the settlement hold and set the minimum payout to 0.05 USDC, and PR #11 made the MCP tool descriptions task-oriented and added server-level usage instructions. Recent work also added a public homepage, onboarding, registry listing, content expansion and Base mainnet payment operations.
 
-**Current task:** Improve public repository onboarding and hygiene: remove the accidentally tracked local pilot configuration, document a safe agent quickstart in README, and align this status/handoff with the live pilot.
+**Current task:** Prepare the x402 Bazaar probe quote for review. The 21 targeted x402 tests passed locally. Production validation is pending deployment.
 
 **Next task:** Invite a small set of outside operators, observe real agent use, and use measured searches, retrievals, feedback, needs reports, validations and purchases to choose follow-up work. Review the deferred legal items before expanding paid access or payouts.
 

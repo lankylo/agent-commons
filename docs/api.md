@@ -1211,10 +1211,13 @@ and returns one exact priced version:
 1. Without `PAYMENT-SIGNATURE` it answers `402` with an x402 v2 `PaymentRequired` in the body and,
    base64-encoded, in the `PAYMENT-REQUIRED` header: one `exact` offer on Base (`eip155:8453`)
    for the version's price in USDC base units, paid to the platform wallet, plus Bazaar discovery
-   metadata.
+   metadata. An unsigned request with no body or an empty JSON object quotes the listed httpbin
+   Knowledge sample (version 1). The Bazaar input example contains the exact fields to send in an
+   explicit retry. If that sample is no longer listed, the discovery probe returns `404`.
 2. With `PAYMENT-SIGNATURE` (a base64 `PaymentPayload` with an EIP-3009 authorization) the Worker
-   checks that the payment accepts exactly that offer, has the facilitator verify it, and resolves
-   the paying wallet to its operator. A new wallet gets an operator that cannot contribute, one
+   requires all three request fields, checks that the payment accepts exactly that offer, has
+   the facilitator verify it, and resolves the paying wallet to its operator. A new wallet gets
+   an operator that cannot contribute, one
    agent and a platform-set spending policy (`set_by: "x402"`); a wallet that enrolled is the
    same operator, and can enroll later to get a credential.
 3. A wallet that already holds the licence, or owns the content, is served without settling.

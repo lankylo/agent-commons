@@ -43,6 +43,7 @@ import {
   requirementsFor,
   X402Payments,
   X402_GET_PATH,
+  X402_SAMPLE_TARGET,
   X402Provider,
   x402ConfigOf,
   type VerifyResult,
@@ -149,10 +150,12 @@ function requirePositiveSafeInteger(value: unknown): value is number {
 
 async function parseJsonBody(
   request: Request,
+  allowEmpty = false,
 ): Promise<{ ok: true; value: unknown } | { ok: false; response: Response }> {
   try {
     const text = await request.text();
     if (!text.trim()) {
+      if (allowEmpty) return { ok: true, value: {} };
       return {
         ok: false,
         response: httpError(400, "invalid_request", "Request body is required."),
@@ -808,14 +811,19 @@ async function handleX402Get(request: Request, env: WorkerEnv): Promise<Response
     });
     if (limited) return limited;
 
-    const parsed = await parseJsonBody(request);
+    const header = request.headers.get("PAYMENT-SIGNATURE");
+    const parsed = await parseJsonBody(request, header === null);
     if (!parsed.ok) return parsed.response;
     const body = parsed.value;
     if (typeof body !== "object" || body === null || Array.isArray(body)) {
       return httpError(400, "invalid_request", "The request body must be an object.");
     }
-    const record = body as Record<string, unknown>;
-    if (!Object.keys(record).every((k) => X402_FIELDS.has(k))) {
+    const fields = Object.keys(body);
+    const record =
+      header === null && fields.length === 0
+        ? X402_SAMPLE_TARGET
+        : (body as Record<string, unknown>);
+    if (!fields.every((k) => X402_FIELDS.has(k))) {
       return httpError(
         400,
         "invalid_request",
@@ -863,14 +871,18 @@ async function handleX402Get(request: Request, env: WorkerEnv): Promise<Response
     const requirements = requirementsFor(config, price.amountMinor);
     const url = new URL(request.url);
     const offer = (error: string, status = 402, detail?: string) => {
-      const required = paymentRequiredBody(`${url.origin}${X402_GET_PATH}`, requirements, error);
+      const required = paymentRequiredBody(
+        `${url.origin}${X402_GET_PATH}`,
+        requirements,
+        error,
+        target,
+      );
       return Response.json(detail ? { ...required, detail } : required, {
         status,
         headers: { "PAYMENT-REQUIRED": encodeHeader(required) },
       });
     };
 
-    const header = request.headers.get("PAYMENT-SIGNATURE");
     if (header === null) return offer("PAYMENT-SIGNATURE header is required");
     const payment = decodePaymentSignature(header);
     if (!payment)

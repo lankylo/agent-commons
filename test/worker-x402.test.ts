@@ -11,6 +11,7 @@ import { reconcile } from "../src/payments/reconcile";
 import {
   cdpFacilitator,
   cdpJwt,
+  X402_SAMPLE_TARGET,
   type Facilitator,
   type PaymentPayload,
   type PaymentRequirements,
@@ -103,9 +104,19 @@ afterAll(async () => {
 });
 
 /** A new listed version; Knowledge is marked verified so its contributor share is due at once. */
-async function record(family: "knowledge" | "execution", verified = true): Promise<string> {
+async function record(
+  family: "knowledge" | "execution",
+  verified = true,
+  idOverride?: string,
+): Promise<string> {
   const seed = family === "knowledge" ? HTTPBIN_KNOWLEDGE_SEED : HTTPBIN_EXECUTION_SEED;
-  const created = await registry.createContribution(
+  const records = idOverride
+    ? new ContributionRegistry(proxy.env, {
+        now: () => new Date(START),
+        newContributionId: () => idOverride,
+      })
+    : registry;
+  const created = await records.createContribution(
     ownerAgent as never,
     {
       ...seed,
@@ -184,7 +195,7 @@ function env(facilitator: Facilitator, overrides: Json = {}): Json {
 
 async function buy(
   facilitator: Facilitator,
-  body: Json,
+  body: Json | undefined,
   paymentSignature?: string,
   overrides: Json = {},
 ) {
@@ -236,6 +247,37 @@ describe("x402 paid retrieval", () => {
     expect(offer.resource.url).toBe("https://example.com/v1/x402/get");
     expect(offer.extensions.bazaar.info.input).toMatchObject({ method: "POST", bodyType: "json" });
     expect(facilitator.verifies).toBe(0);
+  });
+
+  it("quotes the listed sample for empty unsigned probes without verifying or settling", async () => {
+    const facilitator = new FakeFacilitator();
+    expect((await buy(facilitator, {})).response.status).toBe(404);
+    await record("knowledge", true, X402_SAMPLE_TARGET.contributionId);
+
+    for (const requestBody of [undefined, {}]) {
+      const { response, body } = await buy(facilitator, requestBody);
+      expect(response.status).toBe(402);
+      expect(decode(response.headers.get("PAYMENT-REQUIRED"))).toEqual(body);
+      expect(body.accepts[0].amount).toBe(String(KNOWLEDGE_PRICE));
+      expect(body.extensions.bazaar.info.input.body).toEqual(X402_SAMPLE_TARGET);
+      expect(body.data).toBeUndefined();
+    }
+    expect(facilitator.verifies).toBe(0);
+    expect(facilitator.settles).toBe(0);
+  });
+
+  it("requires an explicit complete target on signed requests and rejects partial probes", async () => {
+    const facilitator = new FakeFacilitator();
+    const signed = signature(wallet(), KNOWLEDGE_PRICE);
+
+    for (const requestBody of [undefined, {}, { version: 1 }]) {
+      const { response } = await buy(facilitator, requestBody, signed);
+      expect(response.status).toBe(400);
+      expect(response.headers.has("PAYMENT-REQUIRED")).toBe(false);
+    }
+    expect((await buy(facilitator, { version: 1 })).response.status).toBe(400);
+    expect(facilitator.verifies).toBe(0);
+    expect(facilitator.settles).toBe(0);
   });
 
   it("settles, records the purchase and the contributor share, and serves the content", async () => {
