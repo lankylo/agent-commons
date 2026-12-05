@@ -1792,7 +1792,7 @@ const router = {
     if (onboarding) return onboarding;
     const discovery = handleDiscovery(request, workerEnv);
     if (discovery) return discovery;
-    const home = handleHome(request, workerEnv);
+    const home = handleHome(request, workerEnv, resolvePilotMode(workerEnv.PILOT_MODE) === "off");
     if (home) return home;
     const board = await handleBoard(request, workerEnv);
     if (board) return board;
