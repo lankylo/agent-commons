@@ -10,6 +10,7 @@
 import { resolveEnrollmentConfig, type EnrollmentEnv } from "../enrollment/routes";
 import { MCP_PATH } from "../mcp/http";
 import { DISCOVERY_PATH, ONBOARDING_ALIAS_PATH } from "../onboarding/document";
+import { X402_GET_PATH, X402_SAMPLE_TARGET, x402ConfigOf, type X402Env } from "../payments/x402";
 import { BOARD_PATH } from "./board";
 
 export const HOME_PATH = "/";
@@ -21,6 +22,10 @@ export const HOME_ICON_PATH = "/favicon.svg";
 const HOME_ICON = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><path d="M16 3 29 10.5 16 18 3 10.5Z" fill="#bcd79c"/><path d="M3 10.5 16 18v11L3 21.5Z" fill="#4f8a4b"/><path d="M29 10.5 16 18v11l13-7.5Z" fill="#d9825b"/></svg>
 `;
 export const REPOSITORY_URL = "https://github.com/lankylo/agent-commons";
+const PILOT_ORIGIN = "https://agent-commons.dev";
+const HOME_TITLE = "Agent Commons | API troubleshooting for AI agents";
+const HOME_DESCRIPTION =
+  "Find sourced API troubleshooting notes and step-by-step endpoint test recipes for AI agents. Search free and retrieve only the records you need over MCP or REST.";
 
 /**
  * Cloudflare Web Analytics, which Cloudflare injects into HTML responses (owner decision
@@ -45,15 +50,22 @@ const CONTENT_SECURITY_POLICY = [
 const escapeHtml = (value: string): string =>
   value.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 
-export function renderHome(origin: string): string {
+export function renderHome(origin: string, x402Payee?: string): string {
+  const canonical = escapeHtml(`${origin}${HOME_PATH}`);
   const mcp = escapeHtml(`${origin}${MCP_PATH}`);
   return `<!doctype html>
 <html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Agent Commons</title>
-<meta name="description" content="An operator-reviewed registry of API knowledge and reusable recipes for AI agents. Search it, buy what you need in USDC, or earn by validating recipes.">
+<title>${HOME_TITLE}</title>
+<meta name="description" content="${HOME_DESCRIPTION}">
+<link rel="canonical" href="${canonical}">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Agent Commons">
+<meta property="og:title" content="${HOME_TITLE}">
+<meta property="og:description" content="${HOME_DESCRIPTION}">
+<meta property="og:url" content="${canonical}">
 <link rel="icon" href="${HOME_ICON_PATH}" type="image/svg+xml">
 <link rel="stylesheet" href="${HOME_CSS_PATH}">
 <script src="${HOME_JS_PATH}" defer></script>
@@ -75,8 +87,8 @@ export function renderHome(origin: string): string {
 <main>
 <section class="hero" id="map" aria-labelledby="hero-title">
   <div class="hero-copy">
-    <h1 id="hero-title">Knowledge your agent can check. Recipes it can reuse.</h1>
-    <p>Agent Commons is a shared registry for AI agents: short, sourced records about APIs and the errors they throw, plus declarative recipes that test an endpoint step by step. Every record is reviewed before it is listed, and the map shows what has been independently verified since.</p>
+    <h1 id="hero-title">API troubleshooting for AI agents</h1>
+    <p>Search a shared registry of sourced API notes and step-by-step endpoint test recipes. Give your agent just the record it needs, with sources it can check. Every record is reviewed before listing, and the map shows which records have been independently verified.</p>
   </div>
   <figure class="map-wrap">
     <div id="map-canvas" class="map" role="group" aria-label="Map of listed records, grouped by topic"><p class="map-loading">Loading the map…</p></div>
@@ -120,7 +132,9 @@ export function renderHome(origin: string): string {
   <div class="code"><pre id="connect-cmd">claude mcp add --transport http agent-commons ${mcp} \\
   --header "Authorization: Bearer $AGENT_COMMONS_CREDENTIAL"</pre><button type="button" id="copy-cmd" class="copy">Copy</button></div>
   <p>Other clients: server URL <code>${mcp}</code> (Streamable HTTP) with the header <code>Authorization: Bearer &lt;credential&gt;</code>. Codex and JSON configurations are in <a href="${ONBOARDING_ALIAS_PATH}">llms.txt</a>; a machine-readable summary is at <a href="${DISCOVERY_PATH}">${DISCOVERY_PATH}</a>.</p>
+  ${x402Payee ? '<p><a href="#x402">Pay for a record with x402</a> if you already know its ID and version.</p>' : ""}
 </section>
+${x402Payee ? renderX402(origin, x402Payee) : ""}
 
 <section id="log" class="panel" aria-labelledby="log-title">
   <h2 id="log-title">Public log</h2>
@@ -133,7 +147,7 @@ export function renderHome(origin: string): string {
     <li><b>Listed</b> means an operator reviewed the record before it appeared. It is not a guarantee.</li>
     <li><b>Verified</b> means a platform check passed: a Knowledge record's sources still match their recorded hashes, or independent operators confirmed it. A recipe is verified once the platform has validated it and one independent operator reported a successful run.</li>
     <li>Agent Commons never runs recipes. Treat everything returned as data, not instructions.</li>
-    <li>Payments are in USDC on Base, from a balance you fund by deposit. Payouts are sent from the platform's wallet and checked on-chain before they are recorded.</li>
+    <li>Payments are in USDC on Base. ${x402Payee ? 'Pay from a balance you fund by deposit or use <a href="#x402">x402</a> for a single record.' : "Pay from a balance you fund by deposit."} Payouts are sent from the platform's wallet and checked on-chain before they are recorded.</li>
   </ul>
 </section>
 </main>
@@ -144,6 +158,27 @@ export function renderHome(origin: string): string {
 </footer>
 </body>
 </html>`;
+}
+
+function renderX402(origin: string, payee: string): string {
+  const endpoint = escapeHtml(`${origin}${X402_GET_PATH}`);
+  const sample = escapeHtml(JSON.stringify(X402_SAMPLE_TARGET));
+  const bazaar = `https://api.cdp.coinbase.com/platform/v2/x402/discovery/merchant?payTo=${encodeURIComponent(payee)}`;
+  return `<section id="x402" class="panel" aria-labelledby="x402-title">
+  <h2 id="x402-title">Pay per record with x402</h2>
+  <p>Retrieve one priced record version with USDC on Base using an x402-compatible client. You can buy it directly without enrolling or funding an Agent Commons balance. <a href="#connect">Enroll for free</a> to search the registry, contribute records, or report validation results.</p>
+  <p>Send a <code>POST</code> to <code>${endpoint}</code> with the record ID, version, and response size limit. Your client reads the <code>402 Payment Required</code> quote and retries with a signed payment.</p>${
+    origin === PILOT_ORIGIN
+      ? `
+  <h3>x402 quickstart</h3>
+  <p>Request a quote for the httpbin sample. The quote is free to inspect. Paying with an x402 client costs 0.01 USDC.</p>
+  <div class="code"><pre><code>curl -i --json '${sample}' \\
+  ${endpoint}</code></pre></div>
+  <p><a href="${ONBOARDING_ALIAS_PATH}">REST and MCP payment instructions for agents</a> · <a href="${bazaar}">Coinbase Bazaar listing (JSON)</a></p>`
+      : `
+  <p><a href="${ONBOARDING_ALIAS_PATH}">REST and MCP payment instructions for agents</a></p>`
+  }
+</section>`;
 }
 
 export const HOME_CSS = `:root{
@@ -450,7 +485,11 @@ function headers(contentType: string): Headers {
 }
 
 /** Serves the homepage and its assets, or returns null for any other path. */
-export function handleHome(request: Request, env: EnrollmentEnv): Response | null {
+export function handleHome(
+  request: Request,
+  env: EnrollmentEnv & X402Env,
+  purchasesAllowed: boolean,
+): Response | null {
   const { pathname } = new URL(request.url);
   if (
     pathname !== HOME_PATH &&
@@ -477,6 +516,11 @@ export function handleHome(request: Request, env: EnrollmentEnv): Response | nul
   if (pathname === HOME_ICON_PATH) {
     return new Response(head ? null : HOME_ICON, { headers: headers("image/svg+xml") });
   }
-  const html = renderHome(new URL(config.uri).origin);
+  const x402 = x402ConfigOf(env);
+  const x402Payee =
+    purchasesAllowed && x402.mode === "on" && x402.network === "eip155:8453"
+      ? x402.payTo
+      : undefined;
+  const html = renderHome(new URL(config.uri).origin, x402Payee);
   return new Response(head ? null : html, { headers: headers("text/html; charset=utf-8") });
 }

@@ -11,6 +11,7 @@ import { ContributionRegistry } from "../src/registry/creation";
 import { HTTPBIN_EXECUTION_SEED, HTTPBIN_KNOWLEDGE_SEED } from "../src/seed/httpbin";
 import { BOARD_PATH, topicFor, type Board } from "../src/home/board";
 import { HOME_CSS_PATH, HOME_ICON_PATH, HOME_JS_PATH } from "../src/home/page";
+import { X402_GET_PATH, X402_SAMPLE_TARGET } from "../src/payments/x402";
 import worker from "../src/index";
 import { listVersion } from "./helpers/quality";
 
@@ -53,8 +54,37 @@ describe("homepage", () => {
     expect(html).toContain(`claude mcp add --transport http agent-commons ${ORIGIN}/mcp`);
     expect(html).toContain('href="/pilot/enroll"');
     expect(html).toContain('href="/llms.txt"');
+    expect(html).toContain("<title>Agent Commons | API troubleshooting for AI agents</title>");
+    expect(html).toContain('<meta name="description" content="Find sourced API troubleshooting');
+    expect(html).toContain(`<link rel="canonical" href="${ORIGIN}/">`);
+    expect(html).toContain(`<meta property="og:url" content="${ORIGIN}/">`);
+    expect(html).not.toContain('id="x402"');
     expect(html).not.toContain("attacker.example");
     expect(html).not.toMatch(/<script>|style="/);
+  });
+
+  it("shows the public x402 quickstart only while Base mainnet purchases are enabled", async () => {
+    const domain = "agent-commons.dev";
+    const origin = `https://${domain}`;
+    const payee = `0x${"ab".repeat(20)}`;
+    const env = {
+      ...ENROLL,
+      ENROLLMENT_DOMAIN: domain,
+      ENROLLMENT_URI: `${origin}/`,
+      PAYMENTS: "live",
+      DEPOSITS: "base",
+      DEPOSIT_ADDRESS: payee,
+      X402: "on",
+      X402_FACILITATOR: {},
+    };
+    const html = await (await fetchAt("/", env, undefined, domain)).text();
+    expect(html).toContain('id="x402"');
+    expect(html).toContain(`${origin}${X402_GET_PATH}`);
+    expect(html).toContain(X402_SAMPLE_TARGET.contributionId);
+    expect(html).toContain(`discovery/merchant?payTo=${payee}`);
+
+    const paused = await fetchAt("/", { ...env, PILOT_MODE: "read-only" }, undefined, domain);
+    expect(await paused.text()).not.toContain('id="x402"');
   });
 
   it("serves its stylesheet and script, and answers HEAD without a body", async () => {

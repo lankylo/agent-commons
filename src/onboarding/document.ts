@@ -196,6 +196,8 @@ export function renderOnboarding(origin: string, chainId: number, env: Onboardin
                 "  `{contributionId, version, maxUtf8Bytes}`. It answers `402` with a",
                 "  `PAYMENT-REQUIRED` offer (x402 v2, `exact` scheme, USDC on Base); retry with",
                 "  `PAYMENT-SIGNATURE` to pay and receive the content. Search needs a credential.",
+                "  On the live pilot, an empty unsigned POST returns the httpbin sample quote.",
+                "  Send the explicit record fields from the Bazaar input example when paying.",
                 ...(mcpOn
                   ? [
                       `  Over MCP, \`${origin}${X402_MCP_PATH}\` needs no credential and offers one`,
