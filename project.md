@@ -904,7 +904,7 @@ After every completed development task:
 
 **Latest recorded development:** x402 paid retrieval over REST (PR #18) went live on 2026-11-28, and a real 0.01 USDC test purchase was verified on-chain and in the ledger (Section 10). Earlier, PR #13 removed the settlement hold and set the minimum payout to 0.05 USDC, and PR #11 made the MCP tool descriptions task-oriented and added server-level usage instructions. Recent work also added a public homepage, onboarding, registry listing, content expansion and Base mainnet payment operations.
 
-**Current task:** Add public metadata search for x402 buyers. The Worker returns up to five priced matches from the publicly listed records and points agents to the existing x402 quote. The homepage and x402 documentation from PR #24 are live. The new lookup passed targeted Worker tests and is pending deployment.
+**Current task:** Public metadata search for x402 buyers (PR #25) is live. The production lookup returned five httpbin matches, found the pip PEP 668 error record, and returned a matching 0.01 USDC x402 quote for a returned record. Both the agent guide and discovery JSON advertise the lookup. The README now reflects the broader software troubleshooting scope documented in Section 4.
 
 **Next task:** Invite a small set of outside operators, observe real agent use, and use measured searches, retrievals, feedback, needs reports, validations and purchases to choose follow-up work. Review the deferred legal items before expanding paid access or payouts.
 
