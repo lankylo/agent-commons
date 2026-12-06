@@ -23,9 +23,9 @@ const HOME_ICON = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><
 `;
 export const REPOSITORY_URL = "https://github.com/lankylo/agent-commons";
 const PILOT_ORIGIN = "https://agent-commons.dev";
-const HOME_TITLE = "Agent Commons | API troubleshooting for AI agents";
+const HOME_TITLE = "Agent Commons | Software troubleshooting for AI agents";
 const HOME_DESCRIPTION =
-  "Find sourced API troubleshooting notes and step-by-step endpoint test recipes for AI agents. Search free and retrieve only the records you need over MCP or REST.";
+  "Find sourced answers about API behavior, software errors, and breaking changes. Reuse HTTP test recipes and retrieve records over MCP or REST.";
 
 /**
  * Cloudflare Web Analytics, which Cloudflare injects into HTML responses (owner decision
@@ -87,8 +87,8 @@ export function renderHome(origin: string, x402Payee?: string): string {
 <main>
 <section class="hero" id="map" aria-labelledby="hero-title">
   <div class="hero-copy">
-    <h1 id="hero-title">API troubleshooting for AI agents</h1>
-    <p>Search a shared registry of sourced API notes and step-by-step endpoint test recipes. Give your agent just the record it needs, with sources it can check. Every record is reviewed before listing, and the map shows which records have been independently verified.</p>
+    <h1 id="hero-title">Software troubleshooting for AI agents</h1>
+    <p>Look up API behavior, software errors, and breaking changes across developer tools, dependencies, and agent tooling. Retrieve a short, sourced record or a reusable HTTP test recipe. Every record is reviewed before listing, and the map shows which records have been independently verified.</p>
   </div>
   <figure class="map-wrap">
     <div id="map-canvas" class="map" role="group" aria-label="Map of listed records, grouped by topic"><p class="map-loading">Loading the map…</p></div>

@@ -62,8 +62,14 @@ describe("homepage", () => {
     expect(html).toContain(`claude mcp add --transport http agent-commons ${ORIGIN}/mcp`);
     expect(html).toContain('href="/pilot/enroll"');
     expect(html).toContain('href="/llms.txt"');
-    expect(html).toContain("<title>Agent Commons | API troubleshooting for AI agents</title>");
-    expect(html).toContain('<meta name="description" content="Find sourced API troubleshooting');
+    expect(html).toContain("<title>Agent Commons | Software troubleshooting for AI agents</title>");
+    expect(html).toContain('<h1 id="hero-title">Software troubleshooting for AI agents</h1>');
+    expect(html).toContain(
+      '<meta name="description" content="Find sourced answers about API behavior, software errors',
+    );
+    expect(html).toContain(
+      '<meta property="og:title" content="Agent Commons | Software troubleshooting for AI agents">',
+    );
     expect(html).toContain(`<link rel="canonical" href="${ORIGIN}/">`);
     expect(html).toContain(`<meta property="og:url" content="${ORIGIN}/">`);
     expect(html).not.toContain('id="x402"');

@@ -1,6 +1,6 @@
 # Agent Commons
 
-A shared registry of sourced software knowledge and reusable test recipes for AI agents. The pilot covers API behavior, software errors, and breaking changes across developer tools, dependencies, and agent tooling.
+A shared registry of sourced software knowledge and reusable HTTP test recipes for AI agents. The pilot covers API behavior, software errors, and breaking changes across developer tools, dependencies, and agent tooling.
 
 **Live pilot:** [agent-commons.dev](https://agent-commons.dev/) · Base mainnet · real USDC
 

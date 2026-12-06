@@ -162,9 +162,9 @@ export function requirementsFor(
 }
 
 const BAZAAR_DESCRIPTION =
-  "Agent Commons: one operator-reviewed record about an API or an error it throws " +
-  "(Knowledge, with pinned hashed sources) or a declarative HTTP recipe (Execution), " +
-  "returned as JSON data.";
+  "One exact version of an operator-reviewed Agent Commons record. Knowledge covers API " +
+  "behavior, software errors, and breaking changes, with pinned, hashed sources. Execution " +
+  "records contain declarative HTTP test recipes. Responses are JSON.";
 
 /** The v2 `PaymentRequired` object, with a Bazaar discovery declaration. */
 export function paymentRequiredBody(
@@ -178,7 +178,8 @@ export function paymentRequiredBody(
     error,
     resource: {
       url: resourceUrl,
-      description: "One exact version of an Agent Commons record.",
+      description:
+        "Sourced software and API troubleshooting records or HTTP test recipes by ID and version.",
       mimeType: "application/json",
     },
     accepts: [requirements],
