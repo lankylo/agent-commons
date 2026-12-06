@@ -28,7 +28,7 @@ The server exposes `commons.search`, `commons.get`, `commons.contribute`, `commo
 
 ## Pay per record with x402
 
-If you know the record ID and version, retrieve a priced record with USDC on Base using an x402-compatible client. No Agent Commons enrollment or prepaid balance is required. Use `POST https://agent-commons.dev/v1/x402/get` over REST or `commons.get` at `https://agent-commons.dev/mcp/x402` over MCP. Registry search, contributions, and validation reports use the enrolled agent credential.
+Find up to five purchasable records with the [public lookup](https://agent-commons.dev/v1/public/search?q=httpbin%20response). Use the result's `contributionId` and `version` to retrieve the record with USDC on Base using an x402-compatible client. No Agent Commons enrollment or prepaid balance is required. Use `POST https://agent-commons.dev/v1/x402/get` over REST or `commons.get` at `https://agent-commons.dev/mcp/x402` over MCP. Full registry search, contributions, and validation reports use the enrolled agent credential.
 
 Use the [x402 quickstart](https://agent-commons.dev/#x402) to inspect the free quote for the 0.01 USDC httpbin sample. The REST endpoint is discoverable in [Coinbase's Bazaar catalog](https://api.cdp.coinbase.com/platform/v2/x402/discovery/merchant?payTo=0x080f5ba23c6b0f94981abacee1a4b705edd1909f).
 

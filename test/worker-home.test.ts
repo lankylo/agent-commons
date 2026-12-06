@@ -11,6 +11,7 @@ import { ContributionRegistry } from "../src/registry/creation";
 import { HTTPBIN_EXECUTION_SEED, HTTPBIN_KNOWLEDGE_SEED } from "../src/seed/httpbin";
 import { BOARD_PATH, topicFor, type Board } from "../src/home/board";
 import { HOME_CSS_PATH, HOME_ICON_PATH, HOME_JS_PATH } from "../src/home/page";
+import { PUBLIC_SEARCH_PATH } from "../src/home/public-search";
 import { X402_GET_PATH, X402_SAMPLE_TARGET } from "../src/payments/x402";
 import worker from "../src/index";
 import { listVersion } from "./helpers/quality";
@@ -24,6 +25,13 @@ const ENROLL = {
   ENROLLMENT_CHAIN_ID: "1",
 };
 const START = Date.parse("2026-11-22T06:00:00.000Z");
+const X402 = {
+  PAYMENTS: "live",
+  DEPOSITS: "base",
+  DEPOSIT_ADDRESS: `0x${"ab".repeat(20)}`,
+  X402: "on",
+  X402_FACILITATOR: {},
+};
 
 function fetchAt(path: string, env: Record<string, unknown>, init?: RequestInit, host = DOMAIN) {
   return worker.fetch(new Request(`https://${host}${path}`, init), env as never);
@@ -129,6 +137,18 @@ describe("public board availability", () => {
   });
 });
 
+describe("public search availability", () => {
+  it("requires live x402 and validates the HTTP method", async () => {
+    const url = `${PUBLIC_SEARCH_PATH}?q=fixture`;
+    expect((await fetchAt(url, ENROLL)).status).toBe(404);
+    expect((await fetchAt(url, { ...ENROLL, ...X402, PILOT_MODE: "read-only" })).status).toBe(404);
+    expect((await fetchAt(url, { ...ENROLL, ...X402 })).status).toBe(503);
+    const post = await fetchAt(url, { ...ENROLL, ...X402 }, { method: "POST" });
+    expect(post.status).toBe(405);
+    expect(post.headers.get("Allow")).toBe("GET");
+  });
+});
+
 describe("public board feed", () => {
   let proxy: PlatformProxy<RegistryEnv>;
   let dir: string;
@@ -179,7 +199,7 @@ describe("public board feed", () => {
     await create("listedRecipe", HTTPBIN_EXECUTION_SEED, "httpbin plain recipe fixture");
     await create("awaiting", HTTPBIN_EXECUTION_SEED, "httpbin awaiting recipe fixture");
     await create("verified", HTTPBIN_EXECUTION_SEED, "httpbin verified recipe fixture");
-    await create("pending", HTTPBIN_EXECUTION_SEED, "httpbin pending recipe fixture", false);
+    await create("pending", HTTPBIN_KNOWLEDGE_SEED, "httpbin pending knowledge fixture", false);
 
     const at = new Date(START).toISOString();
     for (const key of ["awaiting", "verified"]) {
@@ -247,7 +267,7 @@ describe("public board feed", () => {
     expect(Object.keys(b.counts)).not.toContain("enrolledOperators");
     const text = JSON.stringify(b);
     expect(text).not.toContain(agentId);
-    expect(text).not.toContain("pending recipe fixture");
+    expect(text).not.toContain("pending knowledge fixture");
     expect(text).not.toContain('"steps"');
     const kinds = new Set(b.activity.map((a) => a.kind));
     expect(kinds.has("listed")).toBe(true);
@@ -260,5 +280,84 @@ describe("public board feed", () => {
     expect(b.records.every((r) => r.priceMinor === 0 && r.rewardMinor === 0)).toBe(true);
     expect(b.counts.openRewards).toBe(1);
     expect(b.counts.openRewardsMinor).toBe(0);
+  });
+
+  it("returns only purchasable public matches and never matches private terms", async () => {
+    const live = { ...env(START), ...X402, CONTENT_BUCKET: proxy.env.CONTENT_BUCKET };
+    const lookup = await fetchAt(
+      `${PUBLIC_SEARCH_PATH}?q=fixture`,
+      live,
+      undefined,
+      "alias.example",
+    );
+    expect(lookup.status).toBe(200);
+    const data = (await lookup.json()) as {
+      purchase: { url: string; method: string };
+      results: { contributionId: string; version: number; priceMinor: number }[];
+    };
+    expect(data).toMatchObject({
+      schemaVersion: "public-search/v1",
+      purchase: {
+        url: `${ORIGIN}${X402_GET_PATH}`,
+        method: "POST",
+        currency: "USDC",
+        decimals: 6,
+        network: "eip155:8453",
+      },
+    });
+    expect(data.results).toHaveLength(2);
+    expect(data.results).toContainEqual({
+      contributionId: ids.knowledge,
+      version: 1,
+      title: "Node.js: EMFILE fixture",
+      family: "knowledge",
+      contentType: "api-reference",
+      status: "listed",
+      priceMinor: 10_000,
+    });
+    expect(data.results.find((result) => result.contributionId === ids.verified)?.priceMinor).toBe(
+      50_000,
+    );
+
+    const hidden = await fetchAt(`${PUBLIC_SEARCH_PATH}?q=origin`, live);
+    expect(await hidden.json()).toMatchObject({ results: [] });
+    const invalid = await fetchAt(`${PUBLIC_SEARCH_PATH}?q=x&q=y`, live);
+    expect(invalid.status).toBe(400);
+
+    const choice = data.results.find((result) => result.contributionId === ids.knowledge)!;
+    const quote = await worker.fetch(
+      new Request(data.purchase.url, {
+        method: data.purchase.method,
+        body: JSON.stringify({
+          contributionId: choice.contributionId,
+          version: choice.version,
+          maxUtf8Bytes: 20000,
+        }),
+      }),
+      live,
+    );
+    expect(quote.status).toBe(402);
+    expect(await quote.json()).toMatchObject({ accepts: [{ amount: String(choice.priceMinor) }] });
+  });
+
+  it("returns no more than five matches and ranks stronger title matches first", async () => {
+    let best: string | undefined;
+    for (const title of [
+      "deadline timeout",
+      ...Array.from({ length: 5 }, (_, idx) => `timeout note ${idx}`),
+    ]) {
+      const r = await registry.createContribution(agentId, { ...HTTPBIN_KNOWLEDGE_SEED, title });
+      if (!r.ok) throw new Error(r.error.code);
+      await listVersion(proxy.env, r.contribution.id);
+      if (title === "deadline timeout") best = r.contribution.id;
+    }
+    const lookup = await fetchAt(`${PUBLIC_SEARCH_PATH}?q=timeout%20deadline`, {
+      ...env(START + 7_200_000),
+      ...X402,
+    });
+    expect(lookup.status).toBe(200);
+    const { results } = (await lookup.json()) as { results: { contributionId: string }[] };
+    expect(results).toHaveLength(5);
+    expect(results[0]?.contributionId).toBe(best);
   });
 });

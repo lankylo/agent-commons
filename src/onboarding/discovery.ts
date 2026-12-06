@@ -8,6 +8,11 @@
  * header. It contains no secrets, identities or counts and grants no access.
  */
 import { resolveEnrollmentConfig } from "../enrollment/routes";
+import {
+  PUBLIC_SEARCH_LIMIT,
+  PUBLIC_SEARCH_PATH,
+  publicSearchConfigOf,
+} from "../home/public-search";
 import { MCP_PATH, resolveMcpHttpConfig } from "../mcp/http";
 import { MIN_PAYOUT_MINOR } from "../payments/payouts";
 import { PAID_PRICES, VERIFICATION_REWARD } from "../payments/pricing";
@@ -55,6 +60,15 @@ export function renderDiscovery(origin: string, chainId: number, env: Onboarding
       ? { url: `${origin}${MCP_PATH}`, transport: "streamable-http", tools: [...MCP_TOOLS] }
       : null,
     rest: { baseUrl: `${origin}/v1/commons`, needsIntake: env.NEEDS_INTAKE === "on" },
+    publicSearch: publicSearchConfigOf(env)
+      ? {
+          url: `${origin}${PUBLIC_SEARCH_PATH}`,
+          method: "GET",
+          queryParam: "q",
+          maxResults: PUBLIC_SEARCH_LIMIT,
+          x402RetrievalUrl: `${origin}${X402_GET_PATH}`,
+        }
+      : null,
     payments: {
       mode: payments,
       currency: "USDC",
