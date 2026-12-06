@@ -70,7 +70,9 @@ import { handleX402McpHttp, X402_MCP_PATH } from "./mcp/x402";
 import { handleDiscovery } from "./onboarding/discovery";
 import { handleBoard } from "./home/board";
 import { handleHome } from "./home/page";
+import { handlePublicSearch } from "./home/public-search";
 import { handleOnboarding, withOnboardingHint } from "./onboarding/document";
+import { resolvePilotMode } from "./pilot/mode";
 
 /**
  * Private one-shot marker set only by the `/mcp` gate on a fresh per-request bindings object after
@@ -1768,15 +1770,6 @@ function resolveNeedsIntake(value: unknown): boolean | undefined {
   return undefined;
 }
 
-type PilotMode = "off" | "read-only";
-
-/** Explicit allow-list: unset/empty means unrestricted (local development); anything else invalid fails closed. */
-function resolvePilotMode(value: unknown): PilotMode | undefined {
-  if (value === undefined || value === "" || value === "off") return "off";
-  if (value === "read-only") return "read-only";
-  return undefined;
-}
-
 const router = {
   async fetch(request: Request, env?: unknown): Promise<Response> {
     const workerEnv = (env ?? {}) as WorkerEnv;
@@ -1796,6 +1789,8 @@ const router = {
     if (home) return home;
     const board = await handleBoard(request, workerEnv);
     if (board) return board;
+    const publicSearch = await handlePublicSearch(request, workerEnv);
+    if (publicSearch) return publicSearch;
     // Operator-only review: separate prefix, reviewer token only, never agent credentials.
     if (pathname.startsWith(REVIEW_PATH_PREFIX)) {
       return handleReview(request, workerEnv);

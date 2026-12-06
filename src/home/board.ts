@@ -226,8 +226,24 @@ export async function buildBoard(db: D1Database, env: BoardEnv, now: Date): Prom
   };
 }
 
-/** Short per-isolate cache so a busy homepage costs at most one D1 read per minute. */
-const cache = new WeakMap<D1Database, { at: number; body: string }>();
+/** The board and public lookup share completed snapshots for up to one minute. */
+const cache = new WeakMap<
+  D1Database,
+  { at: number; payments: BoardEnv["PAYMENTS"]; board: Board; body: string }
+>();
+
+export async function readBoardSnapshot(db: D1Database, env: BoardEnv, now: Date) {
+  const at = now.getTime();
+  const hit = cache.get(db);
+  if (hit && hit.payments === env.PAYMENTS && at >= hit.at && at - hit.at < CACHE_MS) {
+    return hit;
+  }
+  const board = await buildBoard(db, env, now);
+  const snapshot = { at, payments: env.PAYMENTS, board, body: JSON.stringify(board) };
+  // A slower request must not replace a snapshot published by another refresh while it ran.
+  if (cache.get(db) === hit) cache.set(db, snapshot);
+  return snapshot;
+}
 
 const headers = {
   "Cache-Control": "public, max-age=60",
@@ -245,13 +261,8 @@ export async function handleBoard(request: Request, env: BoardEnv): Promise<Resp
   }
   if (config === null || !env.DB) return new Response("Service Unavailable", { status: 503 });
   const now = env.NOW?.() ?? new Date();
-  const hit = cache.get(env.DB);
-  if (hit && now.getTime() - hit.at < CACHE_MS && now.getTime() >= hit.at) {
-    return new Response(hit.body, { headers });
-  }
   try {
-    const body = JSON.stringify(await buildBoard(env.DB, env, now));
-    cache.set(env.DB, { at: now.getTime(), body });
+    const { body } = await readBoardSnapshot(env.DB, env, now);
     return new Response(body, { headers });
   } catch {
     return new Response("Service Unavailable", { status: 503 });

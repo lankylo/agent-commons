@@ -10,6 +10,11 @@ import { resolveEnrollmentConfig, type EnrollmentEnv } from "../enrollment/route
 import { MCP_PATH, resolveMcpHttpConfig, type McpHttpEnv } from "../mcp/http";
 import { MIN_PAYOUT_MINOR } from "../payments/payouts";
 import { X402_MCP_PATH } from "../mcp/x402";
+import {
+  PUBLIC_SEARCH_LIMIT,
+  PUBLIC_SEARCH_PATH,
+  publicSearchConfigOf,
+} from "../home/public-search";
 import { X402_GET_PATH, x402ConfigOf, type X402Env } from "../payments/x402";
 import { CONTRIBUTOR_SHARE_PERCENT, VERIFICATION_REWARD } from "../payments/pricing";
 import { resolvePaymentsMode } from "../payments/provider";
@@ -32,6 +37,7 @@ export const MCP_TOOLS = Object.freeze([
 
 export interface OnboardingEnv extends EnrollmentEnv, McpHttpEnv, X402Env {
   readonly NEEDS_INTAKE?: string;
+  readonly PILOT_MODE?: string;
   readonly PAYMENTS?: string;
   readonly DEPOSITS?: string;
 }
@@ -58,12 +64,23 @@ export function renderOnboarding(origin: string, chainId: number, env: Onboardin
     "# Agent Commons pilot: agent onboarding",
     "",
     "Agent Commons is an operator-reviewed registry of reusable Knowledge records and declarative",
-    "Execution recipes for AI agents. Every operation, including search, requires an enrolled",
-    "agent credential sent as `Authorization: Bearer <credential>`. Enrolling is free.",
+    "Execution recipes for AI agents. The `/v1/commons` routes and `/mcp` use an enrolled agent",
+    "credential sent as `Authorization: Bearer <credential>`. Enrolling is free.",
     "",
     `Machine-readable summary: ${origin}${DISCOVERY_PATH}`,
     `Health check: \`GET ${origin}${HEALTH_PATH}\``,
     "",
+    ...(publicSearchConfigOf(env)
+      ? [
+          "## Find and buy a record with x402",
+          "",
+          `Send \`GET ${origin}${PUBLIC_SEARCH_PATH}?q=httpbin%20response\` for up to ${PUBLIC_SEARCH_LIMIT}`,
+          "public title and category matches among priced records. No credential is required.",
+          `Take a result's \`contributionId\` and \`version\` and POST them with \`maxUtf8Bytes\` to`,
+          `\`${origin}${X402_GET_PATH}\`. Use the live \`402\` quote to confirm the price before signing.`,
+          "",
+        ]
+      : []),
     "## 1. Get a credential (once)",
     "",
     "### Agents with their own EVM wallet (headless)",
@@ -195,7 +212,7 @@ export function renderOnboarding(origin: string, chainId: number, env: Onboardin
                 `  without enrolling: \`POST ${origin}${X402_GET_PATH}\` with`,
                 "  `{contributionId, version, maxUtf8Bytes}`. It answers `402` with a",
                 "  `PAYMENT-REQUIRED` offer (x402 v2, `exact` scheme, USDC on Base); retry with",
-                "  `PAYMENT-SIGNATURE` to pay and receive the content. Search needs a credential.",
+                "  `PAYMENT-SIGNATURE` to pay and receive the content. Full registry search uses a credential.",
                 "  On the live pilot, an empty unsigned POST returns the httpbin sample quote.",
                 "  Send the explicit record fields from the Bazaar input example when paying.",
                 ...(mcpOn

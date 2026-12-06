@@ -704,7 +704,18 @@ describe("x402 over MCP", () => {
   it("is listed in discovery and onboarding when it is on", () => {
     const on = mcpEnv(new FakeFacilitator());
     expect(renderDiscovery("https://example.com", 8453, on).payments.x402?.mcpUrl).toBe(MCP_URL);
+    expect(renderDiscovery("https://example.com", 8453, on).publicSearch).toMatchObject({
+      url: "https://example.com/v1/public/search",
+      method: "GET",
+      queryParam: "q",
+      maxResults: 5,
+      x402RetrievalUrl: "https://example.com/v1/x402/get",
+    });
+    expect(
+      renderDiscovery("https://example.com", 8453, { ...on, PILOT_MODE: "read-only" }).publicSearch,
+    ).toBeNull();
     const guide = renderOnboarding("https://example.com", 8453, on);
+    expect(guide).toContain("GET https://example.com/v1/public/search?q=httpbin%20response");
     expect(guide).toContain(MCP_URL);
     expect(guide).toContain('_meta["x402/payment"]');
 
