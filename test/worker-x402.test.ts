@@ -245,6 +245,10 @@ describe("x402 paid retrieval", () => {
       },
     ]);
     expect(offer.resource.url).toBe("https://example.com/v1/x402/get");
+    expect(offer.resource.description).toContain("software and API troubleshooting");
+    expect(offer.extensions.bazaar.schema.description).toContain(
+      "software errors, and breaking changes",
+    );
     expect(offer.extensions.bazaar.info.input).toMatchObject({ method: "POST", bodyType: "json" });
     expect(facilitator.verifies).toBe(0);
   });

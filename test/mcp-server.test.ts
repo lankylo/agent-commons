@@ -174,7 +174,12 @@ describe("local stdio MCP server", () => {
       ]);
       // Descriptions say when to call each tool; the server also sends instructions.
       const description = (name: string) => tools.find((tool) => tool.name === name)?.description;
-      expect(description("commons.search")).toContain("Call it when you hit an error message");
+      expect(description("commons.search")).toContain(
+        "errors, breaking changes, configuration details and API limits",
+      );
+      expect(description("commons.search")).toContain(
+        "developer tools, dependencies, and MCP tooling",
+      );
       expect(description("commons.get")).toContain("that commons.search returned");
       expect(description("commons.contribute")).toContain("expectedPreviousVersion");
       expect(description("commons.feedback")).toContain("After you use a record");

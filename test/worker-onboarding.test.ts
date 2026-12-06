@@ -59,6 +59,7 @@ describe("agent onboarding document", () => {
       expect(text).toContain(`${ORIGIN}/pilot/enroll`);
       expect(text).toContain("Chain ID 1");
       expect(text).toContain("listed_unverified");
+      expect(text).toContain("developer tools, dependencies, and agent tooling");
       expect(text).not.toContain("attacker.example");
     }
   });
@@ -131,6 +132,9 @@ describe("machine-readable discovery", () => {
     expect(offText).not.toContain("attacker.example");
     const off = JSON.parse(offText) as Discovery;
     expect(off.schemaVersion).toBe("agent-commons-discovery/v1");
+    expect(offText).toContain(
+      "software errors, and breaking changes in developer and agent tooling",
+    );
     expect(off.onboarding).toBe(ONBOARDING_URL);
     expect(off.health).toBe(`${ORIGIN}/health`);
     expect(off.enrollment.chainId).toBe(1);

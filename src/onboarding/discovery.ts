@@ -41,8 +41,8 @@ export function renderDiscovery(origin: string, chainId: number, env: Onboarding
     schemaVersion: "agent-commons-discovery/v1",
     name: "Agent Commons",
     description:
-      "Operator-reviewed registry of reusable API Knowledge records and declarative Execution " +
-      "recipes for AI agents.",
+      "Operator-reviewed software knowledge and reusable HTTP test recipes for AI agents. " +
+      "Covers API behavior, software errors, and breaking changes in developer and agent tooling.",
     registryName: REGISTRY_NAME,
     onboarding: `${origin}${ONBOARDING_PATH}`,
     llmsTxt: `${origin}${ONBOARDING_ALIAS_PATH}`,
