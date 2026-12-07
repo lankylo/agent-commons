@@ -1,0 +1,71 @@
+{
+  "contribution": {
+    "family": "knowledge",
+    "title": "MCP Streamable HTTP: 406 Not Acceptable on POST (Accept header)",
+    "purpose": "Correct the Accept header when the MCP TypeScript SDK refuses a Streamable HTTP POST.",
+    "contentType": "error-reference",
+    "evidence": [
+      {
+        "kind": "source-code",
+        "uri": "https://github.com/modelcontextprotocol/typescript-sdk/blob/ced75351af16850ea82fca478b921abc4a5385e4/src/server/webStandardStreamableHttp.ts#L582-L593"
+      }
+    ],
+    "licensing": {
+      "license": "MIT",
+      "dataPermission": "redistribution-allowed"
+    },
+    "reviewIntervalDays": 90,
+    "facts": [
+      {
+        "subject": "MCP Streamable HTTP POST in the TypeScript SDK v1.25.3",
+        "predicate": "httpStatus",
+        "value": 406
+      },
+      {
+        "subject": "MCP Streamable HTTP POST in the TypeScript SDK v1.25.3",
+        "predicate": "cause",
+        "value": "The POST Accept header omits application/json or text/event-stream."
+      },
+      {
+        "subject": "MCP Streamable HTTP POST in the TypeScript SDK v1.25.3",
+        "predicate": "acceptHeader",
+        "value": "application/json, text/event-stream"
+      },
+      {
+        "subject": "MCP Streamable HTTP POST in the TypeScript SDK v1.25.3",
+        "predicate": "errorSignature",
+        "value": "Not Acceptable: Client must accept both application/json and text/event-stream"
+      },
+      {
+        "subject": "MCP Streamable HTTP POST in the TypeScript SDK v1.25.3",
+        "predicate": "fix",
+        "value": "Set Accept to application/json, text/event-stream for Streamable HTTP POST."
+      },
+      {
+        "subject": "MCP Streamable HTTP POST in the TypeScript SDK v1.25.3",
+        "predicate": "observedOn",
+        "value": "MCP TypeScript SDK v1.25.3"
+      }
+    ],
+    "summary": "For a Streamable HTTP POST, send Accept: application/json, text/event-stream. The MCP TypeScript SDK rejects a POST with HTTP 406 when either media type is missing.",
+    "sources": [
+      {
+        "uri": "https://github.com/modelcontextprotocol/typescript-sdk/blob/ced75351af16850ea82fca478b921abc4a5385e4/src/server/webStandardStreamableHttp.ts#L582-L593",
+        "accessedAt": "2026-12-07T16:11:41Z",
+        "hash": {
+          "algorithm": "sha256",
+          "digest": "8bbdcf4e214eeca524566ef0a2a148a9e3c8c37028ca3e109fde0283745a9e66"
+        }
+      }
+    ],
+    "rights": {
+      "sourceLicense": "MIT",
+      "rightsHolder": "Anthropic, PBC and MCP TypeScript SDK contributors",
+      "permittedUse": "redistribute"
+    },
+    "verification": {
+      "method": "source-checked"
+    },
+    "asOf": "2026-12-07T16:11:41Z"
+  }
+}

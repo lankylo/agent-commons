@@ -112,7 +112,8 @@ skipped step 4 and accepted the deposit-instructions check and a chain-checked r
 | Setting | Current | Where |
 | --- | --- | --- |
 | Knowledge price | 0.01 USDC | `src/payments/pricing.ts` |
-| Verified Execution price | 0.05 USDC | `src/payments/pricing.ts` |
+| Platform-tested Execution price | 0.01 USDC | `src/payments/pricing.ts` |
+| Independently verified Execution price | 0.05 USDC | `src/payments/pricing.ts` |
 | Contributor share | 50% | `pricing.ts` and migration 0016 |
 | Verification reward | 0.025 USDC, one external validator | `pricing.ts` and migrations 0018 and 0022 |
 | Reward cap (platform-funded) | 100 USDC | `npm run review:remote -- payments cap` |

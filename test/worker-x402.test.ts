@@ -5,9 +5,12 @@ import { join } from "node:path";
 import { Client, StreamableHTTPClientTransport } from "@modelcontextprotocol/client";
 import { getPlatformProxy, type PlatformProxy } from "wrangler";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { CredentialService } from "../src/identity/credentials";
 import { IdentityRepository } from "../src/identity/repository";
+import type { AgentId } from "../src/identity/types";
 import { ContributionRegistry, type RegistryEnv } from "../src/registry/creation";
 import { reconcile } from "../src/payments/reconcile";
+import { settleDue } from "../src/payments/settlement";
 import {
   cdpFacilitator,
   cdpJwt,
@@ -224,7 +227,116 @@ const accountOf = (address: string) =>
     .bind(address)
     .first<{ operator_id: string; agent_id: string }>();
 
+async function platformTest(id: string) {
+  await db
+    .prepare(
+      `INSERT INTO platform_validations (contribution_id, version, action, note, set_by, created_at)
+     VALUES (?, 1, 'validate', 'Ran the recipe', 'test', ?)`,
+    )
+    .bind(id, new Date(START).toISOString())
+    .run();
+}
+
 describe("x402 paid retrieval", () => {
+  it("sells a platform-tested recipe and settles its share before independent verification", async () => {
+    const facilitator = new FakeFacilitator();
+    const id = await record("execution", false);
+    await platformTest(id);
+
+    const quoted = await buy(facilitator, target(id));
+    expect(quoted.response.status).toBe(402);
+    expect(quoted.body.accepts[0].amount).toBe("10000");
+    const payer = wallet();
+    const purchased = await buy(facilitator, target(id), signature(payer, 10_000));
+    expect(purchased.response.status, JSON.stringify(purchased.body)).toBe(200);
+    expect(purchased.body.price).toMatchObject({ amountMinor: 10_000 });
+    expect(purchased.body.trust).toMatchObject({
+      verified: false,
+      checks: expect.arrayContaining(["platform_validated"]),
+    });
+
+    const entries = await db
+      .prepare(
+        `SELECT entry_id, amount_minor, agent_id FROM ledger_entries WHERE contribution_id = ?
+       AND entry_type IN ('contribution_revenue_share', 'task_earning')`,
+      )
+      .bind(id)
+      .all<{ entry_id: number; amount_minor: number; agent_id: string }>();
+    expect(entries.results).toEqual([
+      { entry_id: expect.any(Number), amount_minor: 5_000, agent_id: ownerAgent },
+    ]);
+    const share = entries.results[0]!;
+    await settleDue(db, () => new Date(START));
+    const available = await db
+      .prepare(
+        `SELECT amount_minor FROM ledger_entries WHERE related_entry_id = ? AND entry_type = 'settlement'`,
+      )
+      .bind(share.entry_id)
+      .first();
+    expect(available).toEqual({ amount_minor: 5_000 });
+
+    const account = (await accountOf(payer))!;
+    const { token } = await new CredentialService(db).issueCredential(account.agent_id as AgentId, {
+      label: "Buyer feedback",
+    });
+    const feedback = await worker.fetch(
+      new Request("https://example.com/v1/commons/feedback", {
+        method: "POST",
+        headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+        body: JSON.stringify({
+          contributionId: id,
+          version: 1,
+          assessment: {
+            outcome: {
+              finding: "success",
+              observedAt: new Date(START).toISOString(),
+              steps: ["fetch", "extract", "check_echo"].map((stepId) => ({
+                stepId,
+                result: "passed",
+              })),
+            },
+          },
+        }),
+      }),
+      env(facilitator),
+    );
+    expect(feedback.status).toBe(200);
+    const reward = await db
+      .prepare(
+        "SELECT agent_id, amount_minor FROM ledger_entries WHERE contribution_id = ? AND entry_type = 'task_earning'",
+      )
+      .bind(id)
+      .first();
+    expect(reward).toEqual({ agent_id: account.agent_id, amount_minor: 25_000 });
+    const again = await buy(facilitator, target(id), signature(payer, 50_000));
+    expect(again.response.status).toBe(200);
+    expect(facilitator.settles).toBe(1);
+  });
+
+  it("never settles an authorization at the old price when a recipe becomes verified mid-request", async () => {
+    const facilitator = new FakeFacilitator();
+    const id = await record("execution", false);
+    await platformTest(id);
+    facilitator.verify = async () => {
+      await db
+        .prepare("UPDATE version_trust SET verified = 1 WHERE contribution_id = ? AND version = 1")
+        .bind(id)
+        .run();
+      return { isValid: true };
+    };
+    const purchase = await buy(facilitator, target(id), signature(wallet(), 10_000));
+    expect(purchase.response.status).toBe(402);
+    expect(facilitator.settles).toBe(0);
+    expect(
+      await db
+        .prepare(
+          "SELECT 1 FROM ledger_entries WHERE contribution_id = ? AND entry_type = 'purchase'",
+        )
+        .bind(id)
+        .first(),
+    ).toBeNull();
+  });
+
   it("offers a 402 with the price, our wallet and Bazaar metadata, without calling out", async () => {
     const facilitator = new FakeFacilitator();
     const id = await record("knowledge");

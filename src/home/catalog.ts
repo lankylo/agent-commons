@@ -22,13 +22,17 @@ interface CatalogEnv extends BoardEnv, X402Env {
 
 const STATUS_LABELS: Record<BoardRecord["status"], string> = {
   verified: "Verified",
-  awaiting_validator: "Awaiting independent validation",
+  awaiting_validator: "Platform-tested",
   listed: "Listed",
 };
 
 const recordPath = (record: BoardRecord) => `${CATALOG_PATH}/${record.contributionId}`;
 const familyLabel = (record: BoardRecord) =>
   record.family === "knowledge" ? "Knowledge record" : "Execution recipe";
+const statusLabel = (record: BoardRecord) =>
+  record.family === "execution" && record.status === "verified"
+    ? "Independently verified"
+    : STATUS_LABELS[record.status];
 const priceLabel = (record: BoardRecord) =>
   record.priceMinor === 0 ? "Free" : `${formatUsdc(record.priceMinor)} USDC`;
 
@@ -79,7 +83,7 @@ function renderCatalog(origin: string, records: readonly BoardRecord[]): string 
   <ul class="catalog-list">${entries
     .map(
       (record) => `<li><a href="${escapeHtml(recordPath(record))}">${escapeHtml(record.title)}</a>
-  <span class="catalog-meta">${familyLabel(record)} · ${STATUS_LABELS[record.status]} · ${priceLabel(record)}</span></li>`,
+  <span class="catalog-meta">${familyLabel(record)} · ${statusLabel(record)} · ${priceLabel(record)}</span></li>`,
     )
     .join("\n")}</ul>
 </section>`,
@@ -104,7 +108,7 @@ ${sections.join("\n")}`
 }
 
 function renderRecord(origin: string, record: BoardRecord, x402On: boolean): string {
-  const { contributionId, title, version, contentType, topic, status } = record;
+  const { contributionId, title, version, contentType, topic, platformTestedAt } = record;
   const kind = contentType.replaceAll("-", " ");
   const description = `${title} | Reviewed ${kind} for AI agents. View the listed version, verification status, price, and retrieval instructions.`;
   const x402 = x402On && record.priceMinor > 0;
@@ -129,7 +133,12 @@ function renderRecord(origin: string, record: BoardRecord, x402On: boolean): str
 <section class="panel" aria-labelledby="record-details-title">
   <h2 id="record-details-title">Record details</h2>
   <dl class="record-details">
-    <dt>Status</dt><dd>${STATUS_LABELS[status]}</dd>
+    <dt>Status</dt><dd>${statusLabel(record)}</dd>${
+      platformTestedAt
+        ? `\n    <dt>Platform test</dt><dd><time datetime="${escapeHtml(platformTestedAt)}">${escapeHtml(platformTestedAt.slice(0, 10))}</time></dd>
+    <dt>Expected result</dt><dd>The recipe's documented success checks pass.</dd>`
+        : ""
+    }
     <dt>Price</dt><dd>${priceLabel(record)}</dd>
     <dt>Record ID</dt><dd><code>${escapeHtml(contributionId)}</code></dd>
     <dt>Version</dt><dd>${version}</dd>

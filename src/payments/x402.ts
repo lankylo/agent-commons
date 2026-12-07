@@ -598,6 +598,14 @@ export class X402Provider implements PaymentProvider {
   ) {}
 
   async charge(request: ChargeRequest): Promise<ChargeResult> {
+    // Trust can change between the quote and purchase. Settle only the price the buyer authorized.
+    if (String(request.amountMinor) !== this.requirements.amount) {
+      await this.records.event(this.nonce, "settle_failed", {
+        purchaseRef: request.purchaseRef,
+        detail: "price_changed",
+      });
+      return { ok: false, code: "payment_declined" };
+    }
     let result: SettleResult;
     try {
       result = await this.facilitator.settle(this.payment, this.requirements);

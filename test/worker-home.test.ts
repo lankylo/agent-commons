@@ -275,8 +275,9 @@ describe("public board feed", () => {
     expect(byId.get(ids.listedRecipe!)).toMatchObject({ status: "listed", priceMinor: 0 });
     expect(byId.get(ids.awaiting!)).toMatchObject({
       status: "awaiting_validator",
-      priceMinor: 0,
+      priceMinor: 10_000,
       rewardMinor: 25_000,
+      platformTestedAt: new Date(START).toISOString(),
     });
     expect(byId.get(ids.verified!)).toMatchObject({ status: "verified", priceMinor: 50_000 });
     expect(b.counts).toMatchObject({
@@ -361,6 +362,11 @@ describe("public board feed", () => {
     expect(free).not.toContain(X402_GET_PATH);
     expect(free).toContain("httpbin plain recipe &#38; &#34;query&#34; &#60;value&#62;");
     expect(free).not.toContain("<value>");
+    const platformTested = await (await fetchAt(`${CATALOG_PATH}/${ids.awaiting}`, live)).text();
+    expect(platformTested).toContain("<dt>Status</dt><dd>Platform-tested</dd>");
+    expect(platformTested).toContain("2026-11-22</time>");
+    expect(platformTested).toContain("0.01 USDC");
+    expect(platformTested).toContain(`POST ${ORIGIN}${X402_GET_PATH}`);
     const paused = await fetchAt(path, { ...live, PILOT_MODE: "read-only" });
     expect(await paused.text()).not.toContain(X402_GET_PATH);
     const slash = await fetchAt(`${path}/`, live, undefined, "alias.example");
@@ -396,7 +402,7 @@ describe("public board feed", () => {
         network: "eip155:8453",
       },
     });
-    expect(data.results).toHaveLength(2);
+    expect(data.results).toHaveLength(3);
     expect(data.results).toContainEqual({
       contributionId: ids.knowledge,
       version: 1,
@@ -408,6 +414,9 @@ describe("public board feed", () => {
     });
     expect(data.results.find((result) => result.contributionId === ids.verified)?.priceMinor).toBe(
       50_000,
+    );
+    expect(data.results.find((result) => result.contributionId === ids.awaiting)?.priceMinor).toBe(
+      10_000,
     );
 
     const hidden = await fetchAt(`${PUBLIC_SEARCH_PATH}?q=origin`, live);

@@ -16,7 +16,11 @@ import {
 import { CATALOG_PATH } from "../home/site";
 import { MCP_PATH, resolveMcpHttpConfig } from "../mcp/http";
 import { MIN_PAYOUT_MINOR } from "../payments/payouts";
-import { PAID_PRICES, VERIFICATION_REWARD } from "../payments/pricing";
+import {
+  PAID_PRICES,
+  PLATFORM_TESTED_EXECUTION_PRICE,
+  VERIFICATION_REWARD,
+} from "../payments/pricing";
 import { SETTLEMENT_HOLD_DAYS } from "../payments/settlement";
 import { X402_MCP_PATH } from "../mcp/x402";
 import { X402_GET_PATH, X402_VERSION, x402ConfigOf } from "../payments/x402";
@@ -80,9 +84,15 @@ export function renderDiscovery(origin: string, chainId: number, env: Onboarding
         ? {
             knowledge: PAID_PRICES.knowledge.amountMinor,
             verifiedExecution: PAID_PRICES.execution.amountMinor,
+            platformTestedExecution: PLATFORM_TESTED_EXECUTION_PRICE.amountMinor,
             unverifiedExecution: 0,
           }
-        : { knowledge: 0, verifiedExecution: 0, unverifiedExecution: 0 },
+        : {
+            knowledge: 0,
+            verifiedExecution: 0,
+            platformTestedExecution: 0,
+            unverifiedExecution: 0,
+          },
       verificationRewardMinor: paid ? VERIFICATION_REWARD.totalMinor : 0,
       settlementHoldDays: paid ? SETTLEMENT_HOLD_DAYS : null,
       payoutMinimumMinor: paid && network ? MIN_PAYOUT_MINOR : null,

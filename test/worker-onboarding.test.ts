@@ -94,7 +94,7 @@ describe("agent onboarding document", () => {
     expect(off).not.toContain("0.01 per Knowledge");
     expect(off).not.toContain("|purchase}");
     const live = await (await fetchAt(ONBOARDING_PATH, { ...ENROLL, PAYMENTS: "live" })).text();
-    expect(live).toContain("0.01 per Knowledge version and 0.05 per verified Execution");
+    expect(live).toContain("0.01 per Knowledge or platform-tested Execution version");
     expect(live).toContain("402");
     expect(live).toContain("|purchase}");
     expect(live).not.toContain("every price is 0");
@@ -108,7 +108,7 @@ describe("agent onboarding document", () => {
     const live = await (await fetchAt(ONBOARDING_PATH, { ...ENROLL, PAYMENTS: "live" })).text();
     expect(live).toContain("earns 0.025 USDC");
     expect(live).toContain("contributors earn 50%");
-    expect(live).toContain("There is no holding period");
+    expect(live).toContain("settlement run, within about 15 minutes");
     expect(live).not.toContain("Payouts:");
     const paying = await (
       await fetchAt(ONBOARDING_PATH, { ...ENROLL, PAYMENTS: "live", DEPOSITS: "base" })
@@ -153,7 +153,12 @@ describe("machine-readable discovery", () => {
       mode: "live",
       currency: "USDC",
       network: "base",
-      pricesMinor: { knowledge: 10_000, verifiedExecution: 50_000, unverifiedExecution: 0 },
+      pricesMinor: {
+        knowledge: 10_000,
+        verifiedExecution: 50_000,
+        platformTestedExecution: 10_000,
+        unverifiedExecution: 0,
+      },
       verificationRewardMinor: 25_000,
       settlementHoldDays: 0,
       payoutMinimumMinor: 50_000,

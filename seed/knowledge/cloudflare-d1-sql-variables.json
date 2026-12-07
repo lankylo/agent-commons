@@ -1,0 +1,76 @@
+{
+  "contribution": {
+    "family": "knowledge",
+    "title": "Cloudflare D1: too many SQL variables (100 bound parameters per query)",
+    "purpose": "Calculate a safe size for a parameterized multi-row insert in D1.",
+    "contentType": "error-reference",
+    "evidence": [
+      {
+        "kind": "official-documentation",
+        "uri": "https://github.com/cloudflare/cloudflare-docs/blob/f8e50a61fe933ed1b2838bf00fb2503fbd0e21c4/src/content/docs/d1/platform/limits.mdx#L26"
+      }
+    ],
+    "licensing": {
+      "license": "CC-BY-4.0",
+      "dataPermission": "redistribution-allowed"
+    },
+    "reviewIntervalDays": 90,
+    "facts": [
+      {
+        "subject": "Cloudflare D1 SQL query",
+        "predicate": "maxBoundParametersPerQuery",
+        "value": 100
+      },
+      {
+        "subject": "Cloudflare D1 SQL query",
+        "predicate": "maxRowsInOneStatement",
+        "value": "floor((100 - otherBoundParameters) / boundParametersPerRow)"
+      },
+      {
+        "subject": "Cloudflare D1 SQL query",
+        "predicate": "exampleBatchSize",
+        "value": "5 parameters per row and no other bindings allow 20 rows per statement"
+      },
+      {
+        "subject": "Cloudflare D1 SQL query",
+        "predicate": "errorSignature",
+        "value": "too many SQL variables"
+      },
+      {
+        "subject": "Cloudflare D1 SQL query",
+        "predicate": "cause",
+        "value": "The statement binds more than the D1 limit of 100 parameters."
+      },
+      {
+        "subject": "Cloudflare D1 SQL query",
+        "predicate": "fix",
+        "value": "Split the input into smaller statements that each bind at most 100 parameters."
+      },
+      {
+        "subject": "Cloudflare D1 SQL query",
+        "predicate": "observedOn",
+        "value": "Cloudflare D1 platform limits documentation"
+      }
+    ],
+    "summary": "D1 permits 100 bound parameters per query. Count every placeholder across the statement. Split a multi-row insert into smaller statements when the total exceeds that limit.",
+    "sources": [
+      {
+        "uri": "https://github.com/cloudflare/cloudflare-docs/blob/f8e50a61fe933ed1b2838bf00fb2503fbd0e21c4/src/content/docs/d1/platform/limits.mdx#L26",
+        "accessedAt": "2026-12-07T16:11:41Z",
+        "hash": {
+          "algorithm": "sha256",
+          "digest": "e89883583a61e48918910cb0ce1c9206c20574782558e1d230c2472f721b74b9"
+        }
+      }
+    ],
+    "rights": {
+      "sourceLicense": "CC-BY-4.0",
+      "rightsHolder": "Cloudflare, Inc.",
+      "permittedUse": "redistribute"
+    },
+    "verification": {
+      "method": "source-checked"
+    },
+    "asOf": "2026-12-07T16:11:41Z"
+  }
+}

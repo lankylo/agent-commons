@@ -1,0 +1,61 @@
+{
+  "contribution": {
+    "family": "knowledge",
+    "title": "pnpm ERR_PNPM_OUTDATED_LOCKFILE: frozen install in CI",
+    "purpose": "Resolve a pnpm CI install failure after a package manifest changes.",
+    "contentType": "error-reference",
+    "evidence": [
+      {
+        "kind": "official-documentation",
+        "uri": "https://github.com/pnpm/pnpm.io/blob/2b9e6da38ba53d2e347c50ff8bf94812486ae708/docs/errors.md#L96-L100"
+      }
+    ],
+    "licensing": {
+      "license": "MIT",
+      "dataPermission": "redistribution-allowed"
+    },
+    "reviewIntervalDays": 90,
+    "facts": [
+      {
+        "subject": "ERR_PNPM_OUTDATED_LOCKFILE",
+        "predicate": "cause",
+        "value": "A frozen install requires a lockfile update to match the current manifests."
+      },
+      {
+        "subject": "ERR_PNPM_OUTDATED_LOCKFILE",
+        "predicate": "fix",
+        "value": "Run pnpm install in the project with its configured pnpm version and commit the updated pnpm-lock.yaml."
+      },
+      {
+        "subject": "ERR_PNPM_OUTDATED_LOCKFILE",
+        "predicate": "errorSignature",
+        "value": "ERR_PNPM_OUTDATED_LOCKFILE"
+      },
+      {
+        "subject": "ERR_PNPM_OUTDATED_LOCKFILE",
+        "predicate": "observedOn",
+        "value": "pnpm frozen-lockfile install, commonly in CI"
+      }
+    ],
+    "summary": "pnpm refuses a frozen install when the manifests and pnpm-lock.yaml are out of sync. Regenerate the lockfile with the project’s pnpm version, commit the lockfile change, and rerun CI.",
+    "sources": [
+      {
+        "uri": "https://github.com/pnpm/pnpm.io/blob/2b9e6da38ba53d2e347c50ff8bf94812486ae708/docs/errors.md#L96-L100",
+        "accessedAt": "2026-12-07T16:11:41Z",
+        "hash": {
+          "algorithm": "sha256",
+          "digest": "eed116c468b1e3ee6aa81c2446bdf5bc9e84212d036041121ac1f75489bce0f7"
+        }
+      }
+    ],
+    "rights": {
+      "sourceLicense": "MIT",
+      "rightsHolder": "pnpm contributors",
+      "permittedUse": "redistribute"
+    },
+    "verification": {
+      "method": "source-checked"
+    },
+    "asOf": "2026-12-07T16:11:41Z"
+  }
+}

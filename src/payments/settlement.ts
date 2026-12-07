@@ -2,9 +2,8 @@
  * Settlement, refunds and reversals (Phase 6).
  *
  * - {@link settleDue}: moves earnings and rewards from `pending` to `available`. There is no
- *   hold (owner decision 2026-11-25, migration 0026); ones that name a contribution version settle
- *   only while that version is still verified. Runs on every scheduled trigger and on demand from
- *   the review interface. D1 enforces the verification rule (migration 0021).
+ *   hold. D1 checks current eligibility for version-linked entries. Runs on every scheduled
+ *   trigger and on demand from the review interface.
  * - {@link refundPurchase}: returns a purchase to the buyer's available balance, claws back the
  *   contributor's share (from pending, and from available for any part already settled) and
  *   withdraws the licence. All in one D1 batch, so it happens completely or not at all.
@@ -13,7 +12,7 @@
  *
  * Every refund and reversal is recorded in `ledger_adjustments` with its reason and who made it.
  */
-/** Days an earning waits before settling. 0: it settles on the next run once verified. */
+/** Days an eligible earning waits before settling. */
 export const SETTLEMENT_HOLD_DAYS = 0;
 const EARNINGS = "('task_earning','tip','contribution_revenue_share')";
 
@@ -38,10 +37,7 @@ const SETTLE_SQL = `INSERT INTO ledger_entries (idempotency_key, agent_id, opera
           AND julianday(?1) - julianday(e.created_at) >= ${SETTLEMENT_HOLD_DAYS}
           AND NOT EXISTS (SELECT 1 FROM ledger_entries x
                           WHERE x.related_entry_id = e.entry_id AND x.entry_type = 'settlement')
-          AND (e.contribution_id IS NULL
-               OR EXISTS (SELECT 1 FROM version_trust t
-                          WHERE t.contribution_id = e.contribution_id AND t.version = e.version
-                            AND t.verified = 1))
+          AND EXISTS (SELECT 1 FROM earnings_eligible_for_settlement s WHERE s.entry_id = e.entry_id)
         ORDER BY e.entry_id
         LIMIT ?2) d
   WHERE d.amount_minor - d.settled - d.reversed_pending > 0`;

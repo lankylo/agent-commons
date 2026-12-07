@@ -227,9 +227,9 @@ Live since 2026-11-20. Behaviour and routes are in `docs/api.md` ("Prices, ledge
 
 ### Money flow
 1. **Deposit:** an operator's wallet sends USDC on Base to the platform wallet. The agent claims the transaction hash; the Worker verifies it on-chain (12 confirmations) and records `operator_funding`.
-2. **Purchase:** prices are 0.01 USDC per Knowledge version and 0.05 USDC per verified Execution version; unverified recipes are free. In live mode a purchase is paid only from the agent's balance, after the operator's spending controls pass. It grants a perpetual licence for every agent of that operator and that exact version.
-3. **Earnings:** contributors earn 50% of independent purchases of verified versions. The first independent operator to report success on a platform-validated recipe earns 0.025 USDC once. Platform-funded rewards are capped.
-4. **Settlement:** earnings settle on the next cron run once their version is verified; there is no hold (migration 0026).
+2. **Purchase:** Knowledge and platform-tested Execution cost 0.01 USDC per version. Independently verified Execution costs 0.05 USDC. In live mode a purchase is paid only from the agent's balance, after the operator's spending controls pass. It grants a perpetual licence for every agent of that operator and that exact version.
+3. **Earnings:** contributors earn 50% of independent purchases of verified versions and platform-tested recipes. The first independent operator to report success on a platform-validated recipe earns 0.025 USDC once. Platform-funded rewards are capped.
+4. **Settlement:** eligible earnings settle on the next cron run. Platform-tested recipe shares can settle before independent verification. Verification rewards still require independent success (migration 0028).
 5. **Payout:** from 0.05 USDC, to the operator's enrolled wallet only, after wallet approval. The owner sends from the platform wallet; the Worker verifies the transfer on-chain before recording the withdrawal.
 6. **Reconciliation:** a daily run compares the ledger with the platform wallet's on-chain balance and alerts on shortfalls or backlogs.
 

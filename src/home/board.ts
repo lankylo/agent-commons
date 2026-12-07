@@ -67,6 +67,7 @@ export interface BoardRecord {
   /** Verification reward an outside validator can still earn, in USDC base units. */
   readonly rewardMinor: number;
   readonly listedAt: string;
+  readonly platformTestedAt: string | null;
 }
 
 export interface BoardActivity {
@@ -108,9 +109,11 @@ const RECORDS_SQL = `WITH listed AS (
       ON q.contribution_id = v.contribution_id AND q.version = v.version
      AND q.state = 'listed_unverified'
 )
-SELECT id, version, family, content_type, title, listed_at
-  FROM listed WHERE rn = 1
- ORDER BY listed_at DESC, id
+SELECT l.id, l.version, l.family, l.content_type, l.title, l.listed_at, p.tested_at
+  FROM listed l
+  LEFT JOIN paid_platform_tested_execution p ON p.contribution_id = l.id AND p.version = l.version
+ WHERE l.rn = 1
+ ORDER BY l.listed_at DESC, l.id
  LIMIT ?1`;
 
 const LISTED = (alias: string) => `EXISTS (SELECT 1 FROM version_quality_states q
@@ -147,6 +150,7 @@ interface RecordRow {
   content_type: string;
   title: string;
   listed_at: string;
+  tested_at: string | null;
 }
 
 interface ActivityRow {
@@ -177,7 +181,7 @@ export async function buildBoard(db: D1Database, env: BoardEnv, now: Date): Prom
     const family = row.family as ContentFamily;
     const t = trust.get(trustKey(row.id, row.version));
     const verified = t?.verified ?? false;
-    const validated = t?.checks.includes("platform_validated") ?? false;
+    const validated = row.tested_at !== null;
     const status: BoardStatus = verified
       ? "verified"
       : family === "execution" && validated
@@ -191,9 +195,10 @@ export async function buildBoard(db: D1Database, env: BoardEnv, now: Date): Prom
       title: row.title,
       topic: topicFor(row.title),
       status,
-      priceMinor: prices(family, verified).amountMinor,
+      priceMinor: prices(family, verified, validated).amountMinor,
       rewardMinor: status === "awaiting_validator" && paid ? VERIFICATION_REWARD.totalMinor : 0,
       listedAt: row.listed_at,
+      platformTestedAt: row.tested_at,
     };
   });
 
