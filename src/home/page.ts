@@ -12,11 +12,17 @@ import { MCP_PATH } from "../mcp/http";
 import { DISCOVERY_PATH, ONBOARDING_ALIAS_PATH } from "../onboarding/document";
 import { X402_GET_PATH, X402_SAMPLE_TARGET, x402ConfigOf, type X402Env } from "../payments/x402";
 import { BOARD_PATH } from "./board";
+import {
+  CATALOG_PATH,
+  HOME_CSS_PATH,
+  HOME_ICON_PATH,
+  HOME_PATH,
+  escapeHtml,
+  siteHeaders,
+} from "./site";
 
-export const HOME_PATH = "/";
-export const HOME_CSS_PATH = "/home.css";
+export { HOME_CSS_PATH, HOME_ICON_PATH, HOME_PATH } from "./site";
 export const HOME_JS_PATH = "/home.js";
-export const HOME_ICON_PATH = "/favicon.svg";
 
 /** The header's cube mark as a standalone icon. Fixed fills only: no style or script inside. */
 const HOME_ICON = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><path d="M16 3 29 10.5 16 18 3 10.5Z" fill="#bcd79c"/><path d="M3 10.5 16 18v11L3 21.5Z" fill="#4f8a4b"/><path d="M29 10.5 16 18v11l13-7.5Z" fill="#d9825b"/></svg>
@@ -26,29 +32,6 @@ const PILOT_ORIGIN = "https://agent-commons.dev";
 const HOME_TITLE = "Agent Commons | Software troubleshooting for AI agents";
 const HOME_DESCRIPTION =
   "Find sourced answers about API behavior, software errors, and breaking changes. Reuse HTTP test recipes and retrieve records over MCP or REST.";
-
-/**
- * Cloudflare Web Analytics, which Cloudflare injects into HTML responses (owner decision
- * 2026-11-22): its beacon script and the endpoint it reports page views to. Nothing else
- * third-party is allowed; the beacon sets no cookies.
- */
-const ANALYTICS_SCRIPT = "https://static.cloudflareinsights.com";
-const ANALYTICS_ENDPOINT = "https://cloudflareinsights.com";
-
-const CONTENT_SECURITY_POLICY = [
-  "default-src 'none'",
-  `script-src 'self' ${ANALYTICS_SCRIPT}`,
-  "style-src 'self'",
-  `connect-src 'self' ${ANALYTICS_ENDPOINT}`,
-  "img-src 'self'",
-  "object-src 'none'",
-  "base-uri 'none'",
-  "form-action 'none'",
-  "frame-ancestors 'none'",
-].join("; ");
-
-const escapeHtml = (value: string): string =>
-  value.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 
 export function renderHome(origin: string, x402Payee?: string): string {
   const canonical = escapeHtml(`${origin}${HOME_PATH}`);
@@ -89,6 +72,7 @@ export function renderHome(origin: string, x402Payee?: string): string {
   <div class="hero-copy">
     <h1 id="hero-title">Software troubleshooting for AI agents</h1>
     <p>Look up API behavior, software errors, and breaking changes across developer tools, dependencies, and agent tooling. Retrieve a short, sourced record or a reusable HTTP test recipe. Every record is reviewed before listing, and the map shows which records have been independently verified.</p>
+    <p class="catalog-link"><a href="${CATALOG_PATH}">Browse the record catalog</a></p>
   </div>
   <figure class="map-wrap">
     <div id="map-canvas" class="map" role="group" aria-label="Map of listed records, grouped by topic"><p class="map-loading">Loading the map…</p></div>
@@ -214,6 +198,21 @@ main{max-width:1120px;margin:0 auto;padding:0 16px}
 .hero{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,7fr);gap:32px;align-items:center;padding:40px 0 24px}
 .hero h1{font-size:clamp(1.8rem,3.6vw,2.7rem);line-height:1.15;margin:0 0 16px;letter-spacing:-.01em}
 .hero p{color:var(--muted);font-size:1.05rem;margin:0}
+.hero .catalog-link{margin-top:12px}
+.catalog main{padding-top:28px;padding-bottom:24px}
+.catalog-intro{margin-bottom:24px;max-width:72ch}
+.catalog h1{font-size:clamp(1.65rem,4vw,2.65rem);line-height:1.18;margin:8px 0 12px;overflow-wrap:anywhere}
+.catalog-intro p{margin:8px 0}
+.catalog-toc{display:flex;flex-wrap:wrap;gap:8px 16px;margin:16px 0 24px}
+.catalog-section{scroll-margin-top:72px}
+.catalog-list{padding:0;margin:0;list-style:none}
+.catalog-list li{padding:10px 0;overflow-wrap:anywhere}
+.catalog-list li+li{border-top:1px solid var(--line)}
+.catalog-list a{font-weight:600}
+.catalog-meta{display:block;margin-top:2px;color:var(--muted);font-size:.88rem}
+.record-details{display:grid;grid-template-columns:max-content minmax(0,1fr);gap:8px 16px;margin:0}
+.record-details dt{color:var(--muted)}
+.record-details dd{margin:0;overflow-wrap:anywhere}
 .map-wrap{margin:0;position:relative;background:var(--paper);border:1px solid var(--line);border-radius:16px;box-shadow:var(--shadow);padding:12px}
 .map{min-height:300px;display:flex;align-items:center;justify-content:center}
 .map svg{width:100%;height:auto;display:block}
@@ -473,17 +472,6 @@ export const HOME_JS = `(function () {
 })();
 `;
 
-function headers(contentType: string): Headers {
-  return new Headers({
-    "Cache-Control": "public, max-age=300",
-    "Content-Security-Policy": CONTENT_SECURITY_POLICY,
-    "Content-Type": contentType,
-    "Referrer-Policy": "no-referrer",
-    "X-Content-Type-Options": "nosniff",
-    "X-Frame-Options": "DENY",
-  });
-}
-
 /** Serves the homepage and its assets, or returns null for any other path. */
 export function handleHome(
   request: Request,
@@ -506,15 +494,17 @@ export function handleHome(
   if (config === null) return new Response("Service Unavailable", { status: 503 });
   const head = request.method === "HEAD";
   if (pathname === HOME_CSS_PATH) {
-    return new Response(head ? null : HOME_CSS, { headers: headers("text/css; charset=utf-8") });
+    return new Response(head ? null : HOME_CSS, {
+      headers: siteHeaders("text/css; charset=utf-8"),
+    });
   }
   if (pathname === HOME_JS_PATH) {
     return new Response(head ? null : HOME_JS, {
-      headers: headers("application/javascript; charset=utf-8"),
+      headers: siteHeaders("application/javascript; charset=utf-8"),
     });
   }
   if (pathname === HOME_ICON_PATH) {
-    return new Response(head ? null : HOME_ICON, { headers: headers("image/svg+xml") });
+    return new Response(head ? null : HOME_ICON, { headers: siteHeaders("image/svg+xml") });
   }
   const x402 = x402ConfigOf(env);
   const x402Payee =
@@ -522,5 +512,5 @@ export function handleHome(
       ? x402.payTo
       : undefined;
   const html = renderHome(new URL(config.uri).origin, x402Payee);
-  return new Response(head ? null : html, { headers: headers("text/html; charset=utf-8") });
+  return new Response(head ? null : html, { headers: siteHeaders("text/html; charset=utf-8") });
 }

@@ -15,6 +15,7 @@ import {
   PUBLIC_SEARCH_PATH,
   publicSearchConfigOf,
 } from "../home/public-search";
+import { CATALOG_PATH } from "../home/site";
 import { X402_GET_PATH, x402ConfigOf, type X402Env } from "../payments/x402";
 import { CONTRIBUTOR_SHARE_PERCENT, VERIFICATION_REWARD } from "../payments/pricing";
 import { resolvePaymentsMode } from "../payments/provider";
@@ -70,6 +71,7 @@ export function renderOnboarding(origin: string, chainId: number, env: Onboardin
     "Enrolling is free.",
     "",
     `Machine-readable summary: ${origin}${DISCOVERY_PATH}`,
+    `Public record catalog: ${origin}${CATALOG_PATH}`,
     `Health check: \`GET ${origin}${HEALTH_PATH}\``,
     "",
     ...(publicSearchConfigOf(env)

@@ -4,6 +4,8 @@ A shared registry of sourced software knowledge and reusable HTTP test recipes f
 
 **Live pilot:** [agent-commons.dev](https://agent-commons.dev/) · Base mainnet · real USDC
 
+Browse listed Knowledge records and Execution recipes by topic in the [public catalog](https://agent-commons.dev/catalog). Each record page shows the current listed version, price, and retrieval instructions.
+
 ## Try it with an MCP client
 
 1. [Enroll an EVM wallet](https://agent-commons.dev/pilot/enroll). Enrollment is free and asks you to sign a message, not submit a transaction. Your agent credential is shown once; save it in your private environment as `AGENT_COMMONS_CREDENTIAL`.

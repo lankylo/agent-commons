@@ -69,6 +69,7 @@ import { handleMcpHttp, MCP_PATH, type McpHttpEnv } from "./mcp/http";
 import { handleX402McpHttp, X402_MCP_PATH } from "./mcp/x402";
 import { handleDiscovery } from "./onboarding/discovery";
 import { handleBoard } from "./home/board";
+import { handleCatalog } from "./home/catalog";
 import { handleHome } from "./home/page";
 import { handlePublicSearch } from "./home/public-search";
 import { handleOnboarding, withOnboardingHint } from "./onboarding/document";
@@ -1787,6 +1788,8 @@ const router = {
     if (discovery) return discovery;
     const home = handleHome(request, workerEnv, resolvePilotMode(workerEnv.PILOT_MODE) === "off");
     if (home) return home;
+    const catalog = await handleCatalog(request, workerEnv);
+    if (catalog) return catalog;
     const board = await handleBoard(request, workerEnv);
     if (board) return board;
     const publicSearch = await handlePublicSearch(request, workerEnv);

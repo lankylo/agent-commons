@@ -10,8 +10,10 @@ import type { RegistryEnv } from "../src/registry/creation";
 import { ContributionRegistry } from "../src/registry/creation";
 import { HTTPBIN_EXECUTION_SEED, HTTPBIN_KNOWLEDGE_SEED } from "../src/seed/httpbin";
 import { BOARD_PATH, topicFor, type Board } from "../src/home/board";
+import { SITEMAP_PATH } from "../src/home/catalog";
 import { HOME_CSS_PATH, HOME_ICON_PATH, HOME_JS_PATH } from "../src/home/page";
 import { PUBLIC_SEARCH_PATH } from "../src/home/public-search";
+import { CATALOG_PATH } from "../src/home/site";
 import { X402_GET_PATH, X402_SAMPLE_TARGET } from "../src/payments/x402";
 import worker from "../src/index";
 import { listVersion } from "./helpers/quality";
@@ -62,6 +64,7 @@ describe("homepage", () => {
     expect(html).toContain(`claude mcp add --transport http agent-commons ${ORIGIN}/mcp`);
     expect(html).toContain('href="/pilot/enroll"');
     expect(html).toContain('href="/llms.txt"');
+    expect(html).toContain(`href="${CATALOG_PATH}">Browse the record catalog</a>`);
     expect(html).toContain("<title>Agent Commons | Software troubleshooting for AI agents</title>");
     expect(html).toContain('<h1 id="hero-title">Software troubleshooting for AI agents</h1>');
     expect(html).toContain(
@@ -155,6 +158,20 @@ describe("public search availability", () => {
   });
 });
 
+describe("catalog availability", () => {
+  it("follows the public board availability and supports GET and HEAD", async () => {
+    const misconfigured = { ...ENROLL, ENROLLMENT_URI: "https://other.example/" };
+    for (const path of [CATALOG_PATH, `${CATALOG_PATH}/known-record`, SITEMAP_PATH]) {
+      expect((await fetchAt(path, {})).status).toBe(404);
+      expect((await fetchAt(path, misconfigured)).status).toBe(503);
+      expect((await fetchAt(path, ENROLL)).status).toBe(503);
+      const post = await fetchAt(path, ENROLL, { method: "POST" });
+      expect(post.status).toBe(405);
+      expect(post.headers.get("Allow")).toBe("GET, HEAD");
+    }
+  });
+});
+
 describe("public board feed", () => {
   let proxy: PlatformProxy<RegistryEnv>;
   let dir: string;
@@ -202,7 +219,7 @@ describe("public board feed", () => {
       if (list) await listVersion(proxy.env, r.contribution.id);
     };
     await create("knowledge", HTTPBIN_KNOWLEDGE_SEED, "Node.js: EMFILE fixture");
-    await create("listedRecipe", HTTPBIN_EXECUTION_SEED, "httpbin plain recipe fixture");
+    await create("listedRecipe", HTTPBIN_EXECUTION_SEED, 'httpbin plain recipe & "query" <value>');
     await create("awaiting", HTTPBIN_EXECUTION_SEED, "httpbin awaiting recipe fixture");
     await create("verified", HTTPBIN_EXECUTION_SEED, "httpbin verified recipe fixture");
     await create("pending", HTTPBIN_KNOWLEDGE_SEED, "httpbin pending knowledge fixture", false);
@@ -286,6 +303,74 @@ describe("public board feed", () => {
     expect(b.records.every((r) => r.priceMinor === 0 && r.rewardMinor === 0)).toBe(true);
     expect(b.counts.openRewards).toBe(1);
     expect(b.counts.openRewardsMinor).toBe(0);
+  });
+
+  it("serves a crawlable catalog and sitemap of listed records from the canonical origin", async () => {
+    const live = env(START);
+    const catalog = await fetchAt(CATALOG_PATH, live, undefined, "alias.example");
+    expect(catalog.status).toBe(200);
+    expect(catalog.headers.get("Content-Type")).toBe("text/html; charset=utf-8");
+    const html = await catalog.text();
+    expect(html).toContain(`<link rel="canonical" href="${ORIGIN}${CATALOG_PATH}">`);
+    expect(html).toContain(
+      `<a href="${CATALOG_PATH}/${ids.knowledge}">Node.js: EMFILE fixture</a>`,
+    );
+    expect(html).toContain("httpbin plain recipe &#38; &#34;query&#34; &#60;value&#62;");
+    expect(html).not.toMatch(/alias\.example|<script|<value>|pending knowledge|steps/);
+    expect(html).not.toContain(agentId);
+
+    const sitemap = await fetchAt(SITEMAP_PATH, live, undefined, "alias.example");
+    expect(sitemap.status).toBe(200);
+    expect(sitemap.headers.get("Content-Type")).toBe("application/xml; charset=utf-8");
+    const xml = await sitemap.text();
+    expect(xml).toContain(`<loc>${ORIGIN}/</loc>`);
+    expect(xml).toContain(`<loc>${ORIGIN}${CATALOG_PATH}</loc>`);
+    expect(xml).toContain(`<loc>${ORIGIN}${CATALOG_PATH}/${ids.verified}</loc>`);
+    expect(xml).not.toContain(ids.pending);
+    expect(xml).not.toContain("alias.example");
+    const head = await fetchAt(SITEMAP_PATH, live, { method: "HEAD" });
+    expect(head.status).toBe(200);
+    expect(await head.text()).toBe("");
+  });
+
+  it("serves stable record URLs with the exact current retrieval request", async () => {
+    const live = { ...env(START), ...X402, CONTENT_BUCKET: proxy.env.CONTENT_BUCKET };
+    const path = `${CATALOG_PATH}/${ids.knowledge}`;
+    const detail = await fetchAt(`${path}?ref=example`, live, undefined, "alias.example");
+    expect(detail.status).toBe(200);
+    const html = await detail.text();
+    expect(html).toContain(`<link rel="canonical" href="${ORIGIN}${path}">`);
+    expect(html).toContain("<h1>Node.js: EMFILE fixture</h1>");
+    expect(html).toContain("0.01 USDC");
+    expect(html).toContain(`POST ${ORIGIN}${X402_GET_PATH}`);
+    expect(html).not.toMatch(/alias\.example|<script|responseFields/);
+    const body = html.match(/<pre><code>([\s\S]*?)<\/code><\/pre>/)?.[1]?.replaceAll("&#34;", '"');
+    expect(JSON.parse(body ?? "{}")).toEqual({
+      contributionId: ids.knowledge,
+      version: 1,
+      maxUtf8Bytes: 20000,
+    });
+    const quote = await fetchAt(X402_GET_PATH, live, { method: "POST", body });
+    expect(quote.status).toBe(402);
+    expect(await quote.json()).toMatchObject({ accepts: [{ amount: "10000" }] });
+
+    const freePath = `${CATALOG_PATH}/${ids.listedRecipe}`;
+    const free = await (await fetchAt(freePath, live)).text();
+    expect(free).toContain("<dt>Price</dt><dd>Free</dd>");
+    expect(free).toContain(`POST ${ORIGIN}/v1/commons/get`);
+    expect(free).not.toContain(X402_GET_PATH);
+    expect(free).toContain("httpbin plain recipe &#38; &#34;query&#34; &#60;value&#62;");
+    expect(free).not.toContain("<value>");
+    const paused = await fetchAt(path, { ...live, PILOT_MODE: "read-only" });
+    expect(await paused.text()).not.toContain(X402_GET_PATH);
+    const slash = await fetchAt(`${path}/`, live, undefined, "alias.example");
+    expect(slash.status).toBe(308);
+    expect(slash.headers.get("Location")).toBe(`${ORIGIN}${path}`);
+    expect((await fetchAt(`${CATALOG_PATH}/${ids.pending}`, live)).status).toBe(404);
+    expect((await fetchAt(`${CATALOG_PATH}/missing-record`, live)).status).toBe(404);
+    const head = await fetchAt(path, live, { method: "HEAD" });
+    expect(head.status).toBe(200);
+    expect(await head.text()).toBe("");
   });
 
   it("returns only purchasable public matches and never matches private terms", async () => {
