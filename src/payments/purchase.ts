@@ -59,14 +59,17 @@ interface VersionRow {
   family: "knowledge" | "execution";
   contributor_operator_id: string;
   verified: number;
+  platform_tested: number;
 }
 
-const VERSION_SQL = `SELECT v.family, c.contributor_operator_id, COALESCE(t.verified, 0) AS verified
+const VERSION_SQL = `SELECT v.family, c.contributor_operator_id, COALESCE(t.verified, 0) AS verified,
+    p.tested_at IS NOT NULL AS platform_tested
   FROM contribution_versions v
   JOIN contributions c ON c.id = v.contribution_id
   JOIN version_quality_states q
     ON q.contribution_id = v.contribution_id AND q.version = v.version
   LEFT JOIN version_trust t ON t.contribution_id = v.contribution_id AND t.version = v.version
+  LEFT JOIN paid_platform_tested_execution p ON p.contribution_id = v.contribution_id AND p.version = v.version
   WHERE v.contribution_id = ? AND v.version = ? AND q.state = 'listed_unverified'`;
 
 /** A licence that still gives access: withdrawn (refunded) licences do not count. */
@@ -160,7 +163,7 @@ export class PurchaseService {
   /** The price of one listed version, before any buyer is known; null when not listed. */
   async quote(contributionId: string, version: number): Promise<PriceQuote | null> {
     const row = await this.version(contributionId, version);
-    return row ? this.prices(row.family, row.verified === 1) : null;
+    return row ? this.prices(row.family, row.verified === 1, row.platform_tested === 1) : null;
   }
 
   /** Whether retrieving this listed version needs a purchase, and whether the operator has one. */
@@ -171,7 +174,7 @@ export class PurchaseService {
   ): Promise<AccessDecision> {
     const row = await this.version(contributionId, version);
     if (!row) return { required: false };
-    const price = this.prices(row.family, row.verified === 1);
+    const price = this.prices(row.family, row.verified === 1, row.platform_tested === 1);
     if (!price.paymentRequired || row.contributor_operator_id === operatorId) {
       return { required: false };
     }
@@ -185,7 +188,7 @@ export class PurchaseService {
   async purchase(request: PurchaseRequest): Promise<PurchaseOutcome> {
     const row = await this.version(request.contributionId, request.version);
     if (!row) return { ok: false, code: "not_found", price: null };
-    const price = this.prices(row.family, row.verified === 1);
+    const price = this.prices(row.family, row.verified === 1, row.platform_tested === 1);
     const done = (
       status: "purchased" | "already_entitled" | "not_required",
       grantedAt: string | null,
@@ -360,7 +363,7 @@ export class PurchaseService {
           LICENCE_OPERATOR_VERSION_PERPETUAL,
           at,
         ),
-      // The contributor's share, when the success test is already met (verified Knowledge).
+      // Pay the contributor's share in the same batch when the version is eligible.
       issueEarningsStatement(this.db, request.contributionId, request.version, at),
     ];
   }

@@ -689,6 +689,7 @@ Live payments are on (owner decision; see the Decision Log, 2026-11-20). The leg
 
 | Date | Decision | Reason |
 |---|---|---|
+| 2026-12-07 | **Sell platform-tested Execution recipes for 0.01 USDC.** Existing and future listed recipes with an undisputed platform test can be purchased through the balance or x402 flow. Independent success upgrades their trust status and the new-purchase price to 0.05 USDC. Purchases licence the exact version. Contributors earn and can settle the 50% share from the first independent sale. The 0.025 USDC reward still goes to the first eligible independent validator. | Buyers can use paid recipes immediately. Outside reports add trust through normal use, and creators earn on those initial sales. |
 | 2026-12-07 | **Public record catalog.** `/catalog` and `/catalog/{contributionId}` serve HTML using the existing public board snapshot. Each record URL follows its latest listed version. `/sitemap.xml` lists the canonical URLs. The homepage links to the catalog from its existing layout. | Agents arriving from web search can find an exact version, price and retrieval request from publicly listed metadata. |
 | 2026-12-06 | **Public lookup for x402 purchases.** `GET /v1/public/search?q=...` returns up to five priced, listed matches using only public board metadata. The Worker shares the board snapshot and advertises the lookup in the agent guide and discovery JSON. | An x402 buyer can discover an exact record version before asking for a paid quote, without wallet enrollment or a separate database. |
 | 2026-11-28 | **x402 as a second way to pay** (owner decision; design in `docs/x402.md`; built in PR #18, live since 2026-11-28). Prepaid balances stay the main way to pay. Facilitator: Coinbase CDP. An x402 payment alone may buy and read one exact priced version over REST, without an enrolled credential; the paying wallet becomes an operator. This is an exception to the 2026-11-16 rule for paid reads only. MCP payment follows later | x402 lets any agent with an x402 wallet pay per call without enrolling or depositing, and CDP's Bazaar listing can bring new traffic. A CDP facilitator settles, so the Worker still never signs a transaction |
@@ -908,7 +909,9 @@ After every completed development task:
 **Current task**
 
 - [x] Add the public catalog, record pages and sitemap. The 24 focused Worker tests passed, including the x402 quote generated from a record page and the visibility and canonical URL checks.
-- [ ] Deploy the catalog to the pilot after merge and check `/catalog`, one listed record and `/sitemap.xml` on the custom domain.
+- [x] Verify the live catalog, 62 record URLs and sitemap, including an unsigned x402 quote from a record page.
+- [x] Implement platform-tested recipe sales and first-sale contributor shares. Focused Worker tests cover x402 eligibility, share settlement, the independent reward, and price changes during checkout. Four Knowledge seed payloads passed schema validation and all five pinned source hashes matched.
+- [ ] Apply migration 0028, deploy the Worker, and check the catalog, unsigned quotes and reconciliation. Submit, review and recheck the four Knowledge seeds using the owner workflow.
 
 **Next task:** Invite a small set of outside operators, observe real agent use, and use measured searches, retrievals, feedback, needs reports, validations and purchases to choose follow-up work. Review the deferred legal items before expanding paid access or payouts.
 

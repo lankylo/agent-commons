@@ -8,7 +8,13 @@ import {
   searchQualityLabel,
   versionQualityLabel,
 } from "./registry/quality-state";
-import { refreshTrustBestEffort, toTrustSummary, trustKey, TrustStore } from "./registry/trust";
+import {
+  isPlatformTested,
+  refreshTrustBestEffort,
+  toTrustSummary,
+  trustKey,
+  TrustStore,
+} from "./registry/trust";
 import { SourceChecker, type SourceFetcher } from "./registry/source-check";
 import { issueEarnings } from "./payments/earnings";
 import { accountView } from "./payments/platform";
@@ -350,17 +356,19 @@ async function handleSearch(request: Request, env: WorkerEnv): Promise<Response>
         quality: searchQualityLabel(trust.some((t) => t.verified)),
         trust,
         // Platform prices for the returned results, in result order (free while payments are off).
-        pricing: returned.map((r) =>
-          versionPrice(
+        pricing: returned.map((r) => {
+          const evidence = trustByKey.get(trustKey(r.contributionId, r.version));
+          return versionPrice(
             {
               contributionId: r.contributionId,
               version: r.version,
               family: r.family,
-              verified: trustByKey.get(trustKey(r.contributionId, r.version))?.verified ?? false,
+              verified: evidence?.verified ?? false,
+              platformTested: isPlatformTested(evidence),
             },
             pricesOf(env),
-          ),
-        ),
+          );
+        }),
       },
       { status: 200 },
     );
@@ -686,7 +694,14 @@ async function serveRetrieval(
         quality: versionQualityLabel(trust?.verified ?? false),
         ...(trust ? { trust } : {}),
         ...(data.schemaVersion === "retrieval-response/v1"
-          ? { price: priceFor(data.family, trust?.verified ?? false, pricesOf(env)) }
+          ? {
+              price: priceFor(
+                data.family,
+                trust?.verified ?? false,
+                pricesOf(env),
+                isPlatformTested(trust),
+              ),
+            }
           : {}),
       },
       headers ? { headers } : undefined,

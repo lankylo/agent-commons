@@ -103,10 +103,8 @@ const FIGURES_SQL = `SELECT
        AND NOT EXISTS (SELECT 1 FROM ledger_entries x
                        WHERE x.related_entry_id = r.entry_id
                          AND x.entry_type IN ('settlement','reversal'))
-       AND (r.contribution_id IS NULL
-            OR EXISTS (SELECT 1 FROM version_trust t
-                       WHERE t.contribution_id = r.contribution_id AND t.version = r.version
-                         AND t.verified = 1))) AS overdue,
+       AND EXISTS (SELECT 1 FROM earnings_eligible_for_settlement e
+                   WHERE e.entry_id = r.entry_id)) AS overdue,
     (SELECT COUNT(*) FROM x402_payments p
      WHERE EXISTS (SELECT 1 FROM x402_payment_events e
                    WHERE e.nonce = p.nonce

@@ -320,6 +320,10 @@ export function toTrustSummary(trust: VersionTrust): TrustSummary {
   };
 }
 
+/** The undisputed platform test that qualifies a listed Execution recipe for its pilot price. */
+export const isPlatformTested = (trust: TrustSummary | undefined): boolean =>
+  trust?.checks.includes("platform_validated") === true && !trust.flags.includes("disputed");
+
 export const trustKey = (id: string, version: number): string => `${id}\u0000${version}`;
 
 export class TrustStore {

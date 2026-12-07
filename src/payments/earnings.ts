@@ -4,8 +4,7 @@
  * Revenue share: an independent purchase (by an operator other than the contributor's) earns the
  * contributor agent {@link CONTRIBUTOR_SHARE_PERCENT}% of the price, rounded down, as a `pending`
  * ledger entry; the platform keeps the rest. Self-purchases never earn. The earning is issued
- * only while the version is verified by the platform (both families). An unverified Execution
- * version is free, so it is never bought and its contributor earns nothing until it is verified.
+ * when the version is verified, or when a listed Execution version has an active platform test.
  *
  * Verification reward: an Execution version is verified by Agent Commons' own validation plus one
  * independent operator's successful outcome report. That operator (the earliest such report)
@@ -42,10 +41,13 @@ export const ISSUE_EARNINGS_SQL = `INSERT INTO ledger_entries (idempotency_key, 
      AND p.purchase_ref IS NOT NULL
      AND p.operator_id <> c.contributor_operator_id
      AND ${SHARE} > 0
+     AND NOT EXISTS (SELECT 1 FROM entitlement_revocations r
+                     WHERE r.purchase_entry_id = p.entry_id)
      AND NOT EXISTS (SELECT 1 FROM ledger_entries s
                      WHERE s.related_entry_id = p.entry_id
                        AND s.entry_type = 'contribution_revenue_share')
-     AND ${VERIFIED("p")}`;
+     AND EXISTS (SELECT 1 FROM contribution_revenue_eligible t
+                 WHERE t.contribution_id = p.contribution_id AND t.version = p.version)`;
 
 const REWARDS_SO_FAR = `(SELECT COUNT(*) FROM ledger_entries r
      WHERE r.entry_type = 'task_earning' AND r.contribution_id = ?1 AND r.version = ?2)`;

@@ -47,7 +47,11 @@ export interface VersionPrice extends PriceQuote {
  * The platform's price for a version, from its family and whether it is currently verified by the
  * platform (Phase 5 trust).
  */
-export type PriceList = (family: ContentFamily, verified: boolean) => PriceQuote;
+export type PriceList = (
+  family: ContentFamily,
+  verified: boolean,
+  platformTested?: boolean,
+) => PriceQuote;
 
 export function quote(amountMinor: number, currency: string): PriceQuote {
   return Object.freeze({
@@ -67,18 +71,21 @@ export const PILOT_PRICES: Readonly<Record<ContentFamily, PriceQuote>> = Object.
 });
 
 /**
- * Prices once payments are on: 0.01 USDC per Knowledge version and 0.05 USDC per verified
- * Execution version. An unverified Execution version is free: it earns its contributor nothing,
- * and the operators who verify it share a one-time reward instead (see `VERIFICATION_REWARD`).
+ * Prices once payments are on: 0.01 USDC per Knowledge or platform-tested Execution version,
+ * and 0.05 USDC per independently verified Execution version.
  */
 export const PAID_PRICES: Readonly<Record<ContentFamily, PriceQuote>> = Object.freeze({
   knowledge: quote(10_000, PAYMENT_CURRENCY),
   execution: quote(50_000, PAYMENT_CURRENCY),
 });
+export const PLATFORM_TESTED_EXECUTION_PRICE = quote(10_000, PAYMENT_CURRENCY);
 
 export const PILOT_PRICE_LIST: PriceList = (family) => PILOT_PRICES[family];
-export const PAID_PRICE_LIST: PriceList = (family, verified) =>
-  family === "execution" && !verified ? FREE : PAID_PRICES[family];
+export const PAID_PRICE_LIST: PriceList = (family, verified, platformTested) => {
+  if (family === "execution" && !verified)
+    return platformTested ? PLATFORM_TESTED_EXECUTION_PRICE : FREE;
+  return PAID_PRICES[family];
+};
 
 /**
  * One-time reward for verifying an Execution version, paid by the platform while payments are on:
@@ -99,8 +106,9 @@ export function priceFor(
   family: ContentFamily,
   verified: boolean,
   prices: PriceList = PILOT_PRICE_LIST,
+  platformTested = false,
 ): PriceQuote {
-  return prices(family, verified);
+  return prices(family, verified, platformTested);
 }
 
 export function versionPrice(
@@ -109,12 +117,13 @@ export function versionPrice(
     readonly version: number;
     readonly family: ContentFamily;
     readonly verified: boolean;
+    readonly platformTested?: boolean;
   },
   prices: PriceList = PILOT_PRICE_LIST,
 ): VersionPrice {
   return {
     contributionId: ref.contributionId,
     version: ref.version,
-    ...prices(ref.family, ref.verified),
+    ...prices(ref.family, ref.verified, ref.platformTested),
   };
 }

@@ -1,0 +1,93 @@
+{
+  "contribution": {
+    "family": "knowledge",
+    "title": "Pydantic v2: BaseSettings has moved to the pydantic-settings package",
+    "purpose": "Fix an import of BaseSettings from Pydantic v1 code under Pydantic v2.",
+    "contentType": "error-reference",
+    "evidence": [
+      {
+        "kind": "official-documentation",
+        "uri": "https://github.com/pydantic/pydantic/blob/25159a92911c8460af656975e2605d969cd2d0bc/docs/migration.md#L829-L837"
+      },
+      {
+        "kind": "official-documentation",
+        "uri": "https://github.com/pydantic/pydantic/blob/25159a92911c8460af656975e2605d969cd2d0bc/docs/migration.md#L944"
+      }
+    ],
+    "licensing": {
+      "license": "MIT",
+      "dataPermission": "redistribution-allowed"
+    },
+    "reviewIntervalDays": 90,
+    "facts": [
+      {
+        "subject": "Pydantic v2 BaseSettings",
+        "predicate": "previousModule",
+        "value": "pydantic"
+      },
+      {
+        "subject": "Pydantic v2 BaseSettings",
+        "predicate": "packageToInstall",
+        "value": "pydantic-settings"
+      },
+      {
+        "subject": "Pydantic v2 BaseSettings",
+        "predicate": "replacementImport",
+        "value": "from pydantic_settings import BaseSettings"
+      },
+      {
+        "subject": "Pydantic v2 BaseSettings",
+        "predicate": "removedHook",
+        "value": "parse_env_var; customize settings sources for custom parsing"
+      },
+      {
+        "subject": "Pydantic v2 BaseSettings",
+        "predicate": "errorSignature",
+        "value": "BaseSettings has been moved to the pydantic-settings package"
+      },
+      {
+        "subject": "Pydantic v2 BaseSettings",
+        "predicate": "cause",
+        "value": "Pydantic v2 moved settings management into a separate package."
+      },
+      {
+        "subject": "Pydantic v2 BaseSettings",
+        "predicate": "fix",
+        "value": "Add pydantic-settings and use from pydantic_settings import BaseSettings."
+      },
+      {
+        "subject": "Pydantic v2 BaseSettings",
+        "predicate": "observedOn",
+        "value": "Pydantic v2 migration guide"
+      }
+    ],
+    "summary": "Add pydantic-settings to the project dependencies and import BaseSettings from pydantic_settings. Migrate any old parse_env_var hook to a custom settings source.",
+    "sources": [
+      {
+        "uri": "https://github.com/pydantic/pydantic/blob/25159a92911c8460af656975e2605d969cd2d0bc/docs/migration.md#L829-L837",
+        "accessedAt": "2026-12-07T16:11:41Z",
+        "hash": {
+          "algorithm": "sha256",
+          "digest": "da5f9674e966e1c340c1be1ebe970e3ccb356c46f0f725832f63034bdc8097d0"
+        }
+      },
+      {
+        "uri": "https://github.com/pydantic/pydantic/blob/25159a92911c8460af656975e2605d969cd2d0bc/docs/migration.md#L944",
+        "accessedAt": "2026-12-07T16:11:41Z",
+        "hash": {
+          "algorithm": "sha256",
+          "digest": "63151169a8819e4d9009dd226c29e833cc6ff76913f2dac66c30be4042540744"
+        }
+      }
+    ],
+    "rights": {
+      "sourceLicense": "MIT",
+      "rightsHolder": "Pydantic contributors",
+      "permittedUse": "redistribute"
+    },
+    "verification": {
+      "method": "source-checked"
+    },
+    "asOf": "2026-12-07T16:11:41Z"
+  }
+}

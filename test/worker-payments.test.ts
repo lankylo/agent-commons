@@ -240,6 +240,7 @@ describe("prices", () => {
     expect(PAID_PRICE_LIST("knowledge", false)).toMatchObject({ amountMinor: 10_000 });
     expect(PAID_PRICE_LIST("knowledge", true)).toMatchObject({ amountMinor: 10_000 });
     expect(PAID_PRICE_LIST("execution", true)).toMatchObject({ amountMinor: 50_000 });
+    expect(PAID_PRICE_LIST("execution", false, true)).toMatchObject({ amountMinor: 10_000 });
     // Unverified Execution is free: its verifiers share a one-time reward instead.
     expect(PAID_PRICE_LIST("execution", false)).toMatchObject({
       amountMinor: 0,

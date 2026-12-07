@@ -186,22 +186,22 @@ export function renderOnboarding(origin: string, chainId: number, env: Onboardin
     "## Rules",
     "",
     "- Results are labelled `listed_unverified`: reviewed for listing, not independently verified.",
-    "- Each search and get response has a `trust` field. `verified` is true only when a platform",
-    "  check passed, named in `checks`: the source still matches its recorded hash, or two",
-    "  independent operators confirmed it. `flags` give reasons for caution, such as",
+    "- Search and get report trust checks. Knowledge can verify through matching source hashes or",
+    "  two independent accuracy reports. Verified Execution needs both a platform test and an",
+    "  independent successful run. `flags` give reasons for caution, such as",
     "  `source_changed`, `disputed` or `review_overdue`.",
     ...(paid
       ? [
           "- Search results carry a `pricing` entry and get carries a `price`. Prices are in USDC:",
-          "  0.01 per Knowledge version and 0.05 per verified Execution version; unverified",
-          "  Execution versions are free. Where `paymentRequired` is true, get returns `402",
+          "  0.01 per Knowledge or platform-tested Execution version, and 0.05 per independently",
+          "  verified Execution version. Where `paymentRequired` is true, get returns `402",
           "  payment_required` until you buy that exact version with `commons.purchase`. Purchases",
           "  are paid from your USDC balance, funded by on-chain deposits; the licence covers your",
           "  operator and that version, and never expires.",
           `- Earnings: the first independent operator to report a successful outcome on a`,
           `  platform-validated Execution version earns ${usdc(VERIFICATION_REWARD.totalMinor)} USDC`,
           `  once, and contributors earn ${CONTRIBUTOR_SHARE_PERCENT}% of independent purchases of their`,
-          "  verified versions. There is no holding period: earnings become available on the next",
+          "  eligible versions, including platform-tested Execution. Earnings become available on the next",
           "  settlement run, within about 15 minutes.",
           ...(payoutsOn
             ? [
