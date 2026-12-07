@@ -13,6 +13,7 @@ import {
   PUBLIC_SEARCH_PATH,
   publicSearchConfigOf,
 } from "../home/public-search";
+import { CATALOG_PATH } from "../home/site";
 import { MCP_PATH, resolveMcpHttpConfig } from "../mcp/http";
 import { MIN_PAYOUT_MINOR } from "../payments/payouts";
 import { PAID_PRICES, VERIFICATION_REWARD } from "../payments/pricing";
@@ -46,6 +47,7 @@ export function renderDiscovery(origin: string, chainId: number, env: Onboarding
     registryName: REGISTRY_NAME,
     onboarding: `${origin}${ONBOARDING_PATH}`,
     llmsTxt: `${origin}${ONBOARDING_ALIAS_PATH}`,
+    catalog: `${origin}${CATALOG_PATH}`,
     health: `${origin}${HEALTH_PATH}`,
     enrollment: {
       browser: `${origin}/pilot/enroll`,

@@ -34,6 +34,7 @@ type Discovery = {
   health: string;
   enrollment: { chainId: number };
   mcp: { url: string; tools: string[] } | null;
+  catalog: string;
   payments: { mode: string | null; pricesMinor: { knowledge: number } };
 };
 
@@ -57,6 +58,7 @@ describe("agent onboarding document", () => {
       expect(text).toContain(`${ORIGIN}/v1/enroll/challenge`);
       expect(text).toContain(`${ORIGIN}/v1/enroll/complete`);
       expect(text).toContain(`${ORIGIN}/pilot/enroll`);
+      expect(text).toContain(`${ORIGIN}/catalog`);
       expect(text).toContain("Chain ID 1");
       expect(text).toContain("listed_unverified");
       expect(text).toContain("developer tools, dependencies, and agent tooling");
@@ -136,6 +138,7 @@ describe("machine-readable discovery", () => {
       "software errors, and breaking changes in developer and agent tooling",
     );
     expect(off.onboarding).toBe(ONBOARDING_URL);
+    expect(off.catalog).toBe(`${ORIGIN}/catalog`);
     expect(off.health).toBe(`${ORIGIN}/health`);
     expect(off.enrollment.chainId).toBe(1);
     expect(off.mcp).toBeNull();
