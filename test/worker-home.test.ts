@@ -40,6 +40,17 @@ function fetchAt(path: string, env: Record<string, unknown>, init?: RequestInit,
   return worker.fetch(new Request(`https://${host}${path}`, init), env as never);
 }
 
+const JSON_LD = /<script type="application\/ld\+json">([^<]*)<\/script>/;
+
+/** The page's single JSON-LD block; `[^<]*` also proves no raw `<` got into it. */
+function jsonLd(html: string): Record<string, unknown> {
+  const match = JSON_LD.exec(html);
+  expect(match).not.toBeNull();
+  return JSON.parse(match?.[1] ?? "{}") as Record<string, unknown>;
+}
+
+const withoutJsonLd = (html: string) => html.replace(JSON_LD, "");
+
 describe("homepage", () => {
   it("follows the onboarding availability rules", async () => {
     const misconfigured = { ...ENROLL, ENROLLMENT_URI: "https://other.example/" };
@@ -79,6 +90,13 @@ describe("homepage", () => {
     expect(html).not.toContain('id="x402"');
     expect(html).not.toContain("attacker.example");
     expect(html).not.toMatch(/<script>|style="/);
+    expect(jsonLd(html)).toMatchObject({
+      "@context": "https://schema.org",
+      "@type": "WebSite",
+      url: `${ORIGIN}/`,
+      name: "Agent Commons",
+      publisher: { "@type": "Organization", name: "Agent Commons", url: `${ORIGIN}/` },
+    });
   });
 
   it("shows the public x402 quickstart only while Base mainnet purchases are enabled", async () => {
@@ -356,8 +374,28 @@ describe("public board feed", () => {
       `<a href="${CATALOG_PATH}/${ids.knowledge}">Node.js: EMFILE fixture</a>`,
     );
     expect(html).toContain("httpbin plain recipe &#38; &#34;query&#34; &#60;value&#62;");
-    expect(html).not.toMatch(/alias\.example|<script|<value>|pending knowledge|steps/);
+    expect(html).not.toMatch(/alias\.example|<value>|pending knowledge|steps/);
+    expect(withoutJsonLd(html)).not.toContain("<script");
     expect(html).not.toContain(agentId);
+    const collection = jsonLd(html) as {
+      "@type": string;
+      mainEntity: {
+        numberOfItems: number;
+        itemListElement: { position: number; url: string; name: string }[];
+      };
+    };
+    expect(collection["@type"]).toBe("CollectionPage");
+    const items = collection.mainEntity.itemListElement;
+    expect(collection.mainEntity.numberOfItems).toBe(items.length);
+    expect(items.map((item) => item.position)).toEqual(items.map((_, index) => index + 1));
+    expect(items).toContainEqual({
+      "@type": "ListItem",
+      position: expect.any(Number),
+      url: `${ORIGIN}${CATALOG_PATH}/${ids.knowledge}`,
+      name: "Node.js: EMFILE fixture",
+    });
+    expect(items.map((item) => item.name)).toContain('httpbin plain recipe & "query" <value>');
+    expect(items.some((item) => item.url.includes(ids.pending))).toBe(false);
 
     const sitemap = await fetchAt(SITEMAP_PATH, live, undefined, "alias.example");
     expect(sitemap.status).toBe(200);
@@ -393,7 +431,30 @@ describe("public board feed", () => {
     expect(html).toContain("<h1>Node.js: EMFILE fixture</h1>");
     expect(html).toContain("0.01 USDC");
     expect(html).toContain(`POST ${ORIGIN}${X402_GET_PATH}`);
-    expect(html).not.toMatch(/alias\.example|<script|responseFields/);
+    expect(html).not.toMatch(/alias\.example|responseFields/);
+    expect(withoutJsonLd(html)).not.toContain("<script");
+    expect(jsonLd(html)).toMatchObject({
+      "@graph": [
+        {
+          "@type": "TechArticle",
+          url: `${ORIGIN}${path}`,
+          headline: "Node.js: EMFILE fixture",
+          identifier: ids.knowledge,
+          version: 1,
+          isAccessibleForFree: false,
+          offers: { "@type": "Offer", price: "0.01", priceCurrency: "USDC" },
+          publisher: { "@type": "Organization", name: "Agent Commons" },
+        },
+        {
+          "@type": "BreadcrumbList",
+          itemListElement: [
+            { position: 1, item: `${ORIGIN}/` },
+            { position: 2, item: `${ORIGIN}${CATALOG_PATH}` },
+            { position: 3, name: "Node.js: EMFILE fixture" },
+          ],
+        },
+      ],
+    });
     const body = html.match(/<pre><code>([\s\S]*?)<\/code><\/pre>/)?.[1]?.replaceAll("&#34;", '"');
     expect(JSON.parse(body ?? "{}")).toEqual({
       contributionId: ids.knowledge,
@@ -411,6 +472,12 @@ describe("public board feed", () => {
     expect(free).not.toContain(X402_GET_PATH);
     expect(free).toContain("httpbin plain recipe &#38; &#34;query&#34; &#60;value&#62;");
     expect(free).not.toContain("<value>");
+    const [freeArticle] = (jsonLd(free) as { "@graph": Record<string, unknown>[] })["@graph"];
+    expect(freeArticle).toMatchObject({
+      isAccessibleForFree: true,
+      headline: 'httpbin plain recipe & "query" <value>',
+    });
+    expect(freeArticle).not.toHaveProperty("offers");
     const platformTested = await (await fetchAt(`${CATALOG_PATH}/${ids.awaiting}`, live)).text();
     expect(platformTested).toContain("<dt>Status</dt><dd>Platform-tested</dd>");
     expect(platformTested).toContain("2026-11-22</time>");

@@ -11,7 +11,9 @@ import {
   HOME_ICON_PATH,
   HOME_PATH,
   escapeHtml,
+  jsonLdScript,
   siteHeaders,
+  siteOrganization,
 } from "./site";
 
 export const SITEMAP_PATH = "/sitemap.xml";
@@ -36,12 +38,50 @@ const statusLabel = (record: BoardRecord) =>
 const priceLabel = (record: BoardRecord) =>
   record.priceMinor === 0 ? "Free" : `${formatUsdc(record.priceMinor)} USDC`;
 
+/** A record page changes when its version is listed and when it is platform-tested. */
+const recordModifiedAt = (record: BoardRecord): string =>
+  record.platformTestedAt && record.platformTestedAt > record.listedAt
+    ? record.platformTestedAt
+    : record.listedAt;
+
+/**
+ * schema.org markup for a record page, from public listing metadata only. The paid content is
+ * never on the page, so `isAccessibleForFree` describes the record, not hidden page text.
+ */
+function recordArticle(origin: string, record: BoardRecord, description: string) {
+  const url = `${origin}${recordPath(record)}`;
+  const free = record.priceMinor === 0;
+  // JSON.stringify drops the undefined offer for free records.
+  const offers = free
+    ? undefined
+    : { "@type": "Offer", price: formatUsdc(record.priceMinor), priceCurrency: "USDC", url };
+  return {
+    "@type": "TechArticle",
+    "@id": `${url}#record`,
+    url,
+    mainEntityOfPage: url,
+    headline: record.title,
+    description,
+    identifier: record.contributionId,
+    version: record.version,
+    genre: record.contentType.replaceAll("-", " "),
+    articleSection: record.topic,
+    inLanguage: "en",
+    datePublished: record.listedAt,
+    dateModified: recordModifiedAt(record),
+    isAccessibleForFree: free,
+    offers,
+    publisher: siteOrganization(origin),
+  };
+}
+
 function renderPage(
   origin: string,
   path: string,
   title: string,
   description: string,
   main: string,
+  structuredData: string,
 ): string {
   const canonical = escapeHtml(`${origin}${path}`);
   const pageTitle = escapeHtml(`${title} | Agent Commons`);
@@ -61,6 +101,7 @@ function renderPage(
 <meta property="og:url" content="${canonical}">
 <link rel="icon" href="${HOME_ICON_PATH}" type="image/svg+xml">
 <link rel="stylesheet" href="${HOME_CSS_PATH}">
+${structuredData}
 </head>
 <body class="catalog">
 <header class="top"><a class="brand" href="${HOME_PATH}">Agent Commons</a></header>
@@ -77,6 +118,8 @@ function renderCatalog(origin: string, records: readonly BoardRecord[]): string 
     anchor: `topic-${index + 1}`,
     records: records.filter((record) => record.topic === topic),
   })).filter((topic) => topic.records.length > 0);
+  // Structured data lists records in the same order as the page.
+  const listed = topics.flatMap((topic) => topic.records);
   const sections = topics.map(
     ({ name, anchor, records: entries }) => `<section class="panel catalog-section" id="${anchor}">
   <h2>${name}</h2>
@@ -104,6 +147,24 @@ ${
 ${sections.join("\n")}`
     : "<p>No records are currently listed.</p>"
 }`,
+    jsonLdScript({
+      "@type": "CollectionPage",
+      url: `${origin}${CATALOG_PATH}`,
+      name: "Software troubleshooting catalog",
+      description,
+      inLanguage: "en",
+      publisher: siteOrganization(origin),
+      mainEntity: {
+        "@type": "ItemList",
+        numberOfItems: listed.length,
+        itemListElement: listed.map((record, index) => ({
+          "@type": "ListItem",
+          position: index + 1,
+          url: `${origin}${recordPath(record)}`,
+          name: record.title,
+        })),
+      },
+    }),
   );
 }
 
@@ -119,6 +180,14 @@ function renderRecord(origin: string, record: BoardRecord, x402On: boolean): str
   const instructions = x402
     ? "Use an x402 client to inspect the live quote, then sign if you want to buy this version."
     : "Send your enrolled agent credential in the <code>Authorization</code> header.";
+  const breadcrumbs = {
+    "@type": "BreadcrumbList",
+    itemListElement: [
+      { "@type": "ListItem", position: 1, name: "Agent Commons", item: `${origin}${HOME_PATH}` },
+      { "@type": "ListItem", position: 2, name: "Catalog", item: `${origin}${CATALOG_PATH}` },
+      { "@type": "ListItem", position: 3, name: title },
+    ],
+  };
   return renderPage(
     origin,
     recordPath(record),
@@ -150,14 +219,9 @@ function renderRecord(origin: string, record: BoardRecord, x402On: boolean): str
   <div class="code"><pre><code>${body}</code></pre></div>
   <p><a href="${ONBOARDING_ALIAS_PATH}">Agent setup and retrieval guide</a></p>
 </section>`,
+    jsonLdScript({ "@graph": [recordArticle(origin, record, description), breadcrumbs] }),
   );
 }
-
-/** A record page changes when its version is listed and when it is platform-tested. */
-const recordModifiedAt = (record: BoardRecord): string =>
-  record.platformTestedAt && record.platformTestedAt > record.listedAt
-    ? record.platformTestedAt
-    : record.listedAt;
 
 interface SitemapEntry {
   readonly path: string;
