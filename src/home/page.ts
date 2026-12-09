@@ -549,7 +549,7 @@ export function renderHomeMarkdown(origin: string, x402: boolean): string {
     "",
     HOME_DESCRIPTION,
     "",
-    "Look up API behavior, software errors, and breaking changes across developer tools, dependencies, and agent tooling. Every record is reviewed before listing.",
+    "Every record is reviewed by an operator before it is listed.",
     "",
     "## Records",
     "",

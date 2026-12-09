@@ -13,6 +13,7 @@ import { BOARD_PATH, topicFor, type Board } from "../src/home/board";
 import { SITEMAP_PATH } from "../src/home/catalog";
 import { HOME_CSS_PATH, HOME_ICON_PATH, HOME_JS_PATH, HOME_MARKDOWN_PATH } from "../src/home/page";
 import { PUBLIC_SEARCH_PATH } from "../src/home/public-search";
+import { escapeMarkdown } from "../src/home/markdown";
 import { ROBOTS_PATH } from "../src/home/robots";
 import { CATALOG_PATH } from "../src/home/site";
 import { X402_GET_PATH, X402_SAMPLE_TARGET } from "../src/payments/x402";
@@ -229,6 +230,21 @@ describe("catalog availability", () => {
       expect(post.status).toBe(405);
       expect(post.headers.get("Allow")).toBe("GET, HEAD");
     }
+  });
+});
+
+describe("Markdown escaping", () => {
+  it("keeps error codes searchable and blocks links, HTML and code spans", () => {
+    for (const title of ["Node.js: ERR_REQUIRE_ASYNC_MODULE", "glob *.ts ~ a|b", "Git & GitHub"]) {
+      expect(escapeMarkdown(title)).toBe(title);
+    }
+    expect(escapeMarkdown("[x](https://evil.example) ![i](y)")).toBe(
+      "\\[x\\](https://evil.example) !\\[i\\](y)",
+    );
+    expect(escapeMarkdown("<img src=x> `code` back\\slash")).toBe(
+      "\\<img src=x\\> \\`code\\` back\\\\slash",
+    );
+    expect(escapeMarkdown("line one\n# heading\r\n- item")).toBe("line one # heading - item");
   });
 });
 
