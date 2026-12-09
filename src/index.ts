@@ -77,6 +77,7 @@ import { handleDiscovery } from "./onboarding/discovery";
 import { handleBoard } from "./home/board";
 import { handleCatalog } from "./home/catalog";
 import { handleHome } from "./home/page";
+import { handleRobots } from "./home/robots";
 import { handlePublicSearch } from "./home/public-search";
 import { handleOnboarding, withOnboardingHint } from "./onboarding/document";
 import { resolvePilotMode } from "./pilot/mode";
@@ -1793,6 +1794,8 @@ const router = {
     if (pathname === "/health") {
       return Response.json({ status: "ok", service: "agent-commons" });
     }
+    const robots = handleRobots(request, workerEnv);
+    if (robots) return robots;
     const enrollmentPage = handleEnrollmentPage(request, workerEnv);
     if (enrollmentPage) return enrollmentPage;
     const operatorPage = handleOperatorPage(request, workerEnv);
