@@ -1395,6 +1395,14 @@ origin. The pages and sitemap are public while enrollment is enabled and support
 Each record URL has a `<lastmod>`: the later of its listing time and platform-test time. The
 catalog takes the newest record date. The homepage has no `<lastmod>`.
 
+Each public page carries one schema.org JSON-LD block, built from public listing metadata only:
+`WebSite` on the homepage, `CollectionPage` with an `ItemList` of record URLs in page order on
+the catalog, and on each record page a `TechArticle` (headline, record ID, version, content type,
+topic, listing and change dates, `isAccessibleForFree`, and an `Offer` in USDC for priced
+records) plus a `BreadcrumbList`. The publisher is the `Agent Commons` organization; no person is
+named. `<`, `>` and `&` are written as JSON unicode escapes so contributed titles cannot close the
+element. Browsers do not execute JSON-LD, so the Content Security Policy is unchanged.
+
 ### robots.txt
 
 `GET /robots.txt` is always served as `text/plain`, cached for an hour, and supports `HEAD`. It

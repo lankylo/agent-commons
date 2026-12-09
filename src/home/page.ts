@@ -18,7 +18,9 @@ import {
   HOME_ICON_PATH,
   HOME_PATH,
   escapeHtml,
+  jsonLdScript,
   siteHeaders,
+  siteOrganization,
 } from "./site";
 
 export { HOME_CSS_PATH, HOME_ICON_PATH, HOME_PATH } from "./site";
@@ -36,6 +38,15 @@ const HOME_DESCRIPTION =
 export function renderHome(origin: string, x402Payee?: string): string {
   const canonical = escapeHtml(`${origin}${HOME_PATH}`);
   const mcp = escapeHtml(`${origin}${MCP_PATH}`);
+  const structuredData = jsonLdScript({
+    "@type": "WebSite",
+    "@id": `${origin}${HOME_PATH}#website`,
+    url: `${origin}${HOME_PATH}`,
+    name: "Agent Commons",
+    description: HOME_DESCRIPTION,
+    inLanguage: "en",
+    publisher: siteOrganization(origin),
+  });
   return `<!doctype html>
 <html lang="en">
 <head>
@@ -52,6 +63,7 @@ export function renderHome(origin: string, x402Payee?: string): string {
 <link rel="icon" href="${HOME_ICON_PATH}" type="image/svg+xml">
 <link rel="stylesheet" href="${HOME_CSS_PATH}">
 <script src="${HOME_JS_PATH}" defer></script>
+${structuredData}
 </head>
 <body>
 <header class="top">

@@ -19,6 +19,27 @@ const CONTENT_SECURITY_POLICY = [
 export const escapeHtml = (value: string): string =>
   value.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 
+/** The publisher named in structured data: the product only, never a person. */
+export const siteOrganization = (origin: string) => ({
+  "@type": "Organization",
+  "@id": `${origin}${HOME_PATH}#organization`,
+  name: "Agent Commons",
+  url: `${origin}${HOME_PATH}`,
+});
+
+/**
+ * A schema.org JSON-LD data block. Browsers never execute it, so the CSP needs no script change.
+ * Titles come from untrusted contributions, so `<`, `>` and `&` are written as JSON unicode
+ * escapes: no value can close the element or open markup, and the JSON still decodes unchanged.
+ */
+export function jsonLdScript(data: Record<string, unknown>): string {
+  const json = JSON.stringify({ "@context": "https://schema.org", ...data });
+  const safe = json.replace(/[<>&]/g, (c) => JSON_LD_ESCAPES[c] ?? c);
+  return `<script type="application/ld+json">${safe}</script>`;
+}
+
+const JSON_LD_ESCAPES: Record<string, string> = { "<": "\\u003c", ">": "\\u003e", "&": "\\u0026" };
+
 export function siteHeaders(contentType: string, cacheControl = "public, max-age=300"): Headers {
   return new Headers({
     "Cache-Control": cacheControl,
