@@ -1392,6 +1392,17 @@ retrieval request. Priced versions show the x402 request when that route is enab
 credential-based request is available for free records and when x402 is disabled.
 `GET /sitemap.xml` includes the homepage, catalog and record URLs under the configured site
 origin. The pages and sitemap are public while enrollment is enabled and support `HEAD`.
+Each record URL has a `<lastmod>`: the later of its listing time and platform-test time. The
+catalog takes the newest record date. The homepage has no `<lastmod>`.
+
+### robots.txt
+
+`GET /robots.txt` is always served as `text/plain`, cached for an hour, and supports `HEAD`. It
+allows all public pages, including `/v1/public/` (which the homepage loads its board from), and
+disallows the other `/v1/` routes and `/mcp`, which only return errors to crawlers. It declares
+`Content-Signal: search=yes, ai-input=yes, ai-train=yes`. When the site origin is configured it
+adds `Sitemap: {origin}/sitemap.xml`; otherwise that line is left out rather than returning an
+error. Cloudflare's managed robots.txt, if enabled on the zone, prepends its own preamble.
 
 ### Public x402 record lookup
 

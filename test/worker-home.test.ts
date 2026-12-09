@@ -13,6 +13,7 @@ import { BOARD_PATH, topicFor, type Board } from "../src/home/board";
 import { SITEMAP_PATH } from "../src/home/catalog";
 import { HOME_CSS_PATH, HOME_ICON_PATH, HOME_JS_PATH } from "../src/home/page";
 import { PUBLIC_SEARCH_PATH } from "../src/home/public-search";
+import { ROBOTS_PATH } from "../src/home/robots";
 import { CATALOG_PATH } from "../src/home/site";
 import { X402_GET_PATH, X402_SAMPLE_TARGET } from "../src/payments/x402";
 import worker from "../src/index";
@@ -172,6 +173,44 @@ describe("catalog availability", () => {
   });
 });
 
+describe("robots.txt", () => {
+  it("allows public pages, excludes credential routes and names the sitemap", async () => {
+    const res = await fetchAt(ROBOTS_PATH, ENROLL, undefined, "alias.example");
+    expect(res.status).toBe(200);
+    expect(res.headers.get("Content-Type")).toBe("text/plain; charset=utf-8");
+    expect(res.headers.get("Cache-Control")).toBe("public, max-age=3600");
+    const body = await res.text();
+    expect(body.split("\n")).toEqual([
+      "User-agent: *",
+      "Content-Signal: search=yes, ai-input=yes, ai-train=yes",
+      "Allow: /",
+      "Allow: /v1/public/",
+      "Disallow: /v1/",
+      "Disallow: /mcp",
+      "",
+      `Sitemap: ${ORIGIN}${SITEMAP_PATH}`,
+      "",
+    ]);
+    expect(body).not.toContain("alias.example");
+    const head = await fetchAt(ROBOTS_PATH, ENROLL, { method: "HEAD" });
+    expect(head.status).toBe(200);
+    expect(await head.text()).toBe("");
+  });
+
+  it("is served without a sitemap line when the site origin is unavailable", async () => {
+    for (const env of [{}, { ...ENROLL, ENROLLMENT_URI: "https://other.example/" }]) {
+      const res = await fetchAt(ROBOTS_PATH, env);
+      expect(res.status).toBe(200);
+      const body = await res.text();
+      expect(body).toContain("User-agent: *");
+      expect(body).not.toContain("Sitemap:");
+    }
+    const post = await fetchAt(ROBOTS_PATH, ENROLL, { method: "POST" });
+    expect(post.status).toBe(405);
+    expect(post.headers.get("Allow")).toBe("GET, HEAD");
+  });
+});
+
 describe("public board feed", () => {
   let proxy: PlatformProxy<RegistryEnv>;
   let dir: string;
@@ -324,9 +363,19 @@ describe("public board feed", () => {
     expect(sitemap.status).toBe(200);
     expect(sitemap.headers.get("Content-Type")).toBe("application/xml; charset=utf-8");
     const xml = await sitemap.text();
-    expect(xml).toContain(`<loc>${ORIGIN}/</loc>`);
-    expect(xml).toContain(`<loc>${ORIGIN}${CATALOG_PATH}</loc>`);
-    expect(xml).toContain(`<loc>${ORIGIN}${CATALOG_PATH}/${ids.verified}</loc>`);
+    // The homepage has no recorded change date; the catalog takes its newest record's date.
+    expect(xml).toContain(`<url><loc>${ORIGIN}/</loc></url>`);
+    const iso = "\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(?:\\.\\d+)?Z";
+    const recordLastmod = new RegExp(`${CATALOG_PATH}/[^<]+</loc><lastmod>(${iso})</lastmod>`, "g");
+    const recordDates = Array.from(xml.matchAll(recordLastmod), (m) => m[1] ?? "");
+    // Every record URL carries a date.
+    expect(recordDates.length).toBeGreaterThan(0);
+    expect(recordDates).toHaveLength(xml.split(`<loc>${ORIGIN}${CATALOG_PATH}/`).length - 1);
+    const newest = recordDates.reduce((a, b) => (b > a ? b : a));
+    expect(xml).toContain(`<loc>${ORIGIN}${CATALOG_PATH}</loc><lastmod>${newest}</lastmod>`);
+    expect(xml).toMatch(
+      new RegExp(`<loc>${ORIGIN}${CATALOG_PATH}/${ids.verified}</loc><lastmod>${iso}</lastmod>`),
+    );
     expect(xml).not.toContain(ids.pending);
     expect(xml).not.toContain("alias.example");
     const head = await fetchAt(SITEMAP_PATH, live, { method: "HEAD" });

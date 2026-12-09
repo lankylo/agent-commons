@@ -153,11 +153,39 @@ function renderRecord(origin: string, record: BoardRecord, x402On: boolean): str
   );
 }
 
+/** A record page changes when its version is listed and when it is platform-tested. */
+const recordModifiedAt = (record: BoardRecord): string =>
+  record.platformTestedAt && record.platformTestedAt > record.listedAt
+    ? record.platformTestedAt
+    : record.listedAt;
+
+interface SitemapEntry {
+  readonly path: string;
+  readonly lastmod: string | null;
+}
+
+/** Only dates the board records are emitted, so the homepage has no lastmod. */
 function renderSitemap(origin: string, records: readonly BoardRecord[]): string {
-  const paths = [HOME_PATH, CATALOG_PATH, ...records.map(recordPath)];
+  const recordEntries = records.map((record) => ({
+    path: recordPath(record),
+    lastmod: recordModifiedAt(record),
+  }));
+  const newest = recordEntries.reduce<string | null>(
+    (latest, { lastmod }) => (latest === null || lastmod > latest ? lastmod : latest),
+    null,
+  );
+  const entries: SitemapEntry[] = [
+    { path: HOME_PATH, lastmod: null },
+    { path: CATALOG_PATH, lastmod: newest },
+    ...recordEntries,
+  ];
+  const url = ({ path, lastmod }: SitemapEntry) => {
+    const date = lastmod ? `<lastmod>${escapeHtml(lastmod)}</lastmod>` : "";
+    return `  <url><loc>${escapeHtml(`${origin}${path}`)}</loc>${date}</url>`;
+  };
   return `<?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
-${paths.map((path) => `  <url><loc>${escapeHtml(`${origin}${path}`)}</loc></url>`).join("\n")}
+${entries.map(url).join("\n")}
 </urlset>\n`;
 }
 
