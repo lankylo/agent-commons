@@ -1403,6 +1403,20 @@ records) plus a `BreadcrumbList`. The publisher is the `Agent Commons` organizat
 named. `<`, `>` and `&` are written as JSON unicode escapes so contributed titles cannot close the
 element. Browsers do not execute JSON-LD, so the Content Security Policy is unchanged.
 
+### Markdown versions for agents
+
+The homepage, catalog and record pages each have a Markdown version: `GET /index.md`,
+`GET /catalog.md` and `GET /catalog/{contributionId}.md`. The normal page URLs return the same
+Markdown when the `Accept` header lists `text/markdown` with a non-zero quality; every other
+request gets HTML. Both kinds of response send `Vary: Accept`, and each HTML page names its
+Markdown URL with `<link rel="alternate" type="text/markdown">`. A Markdown response has
+`Content-Type: text/markdown; charset=utf-8`, a `Link: <html-url>; rel="canonical"` header so
+search engines index only the HTML, and `x-markdown-tokens`, a size estimate at four characters
+a token. Catalog links point at record `.md` URLs. Contributed titles are Markdown-escaped to
+one line with no link, image, HTML, code or table syntax. The homepage Markdown covers what the
+service is, how to connect and the prices; its live map and log are left out, and it links to
+the catalog instead. Availability and `HEAD` support follow the HTML page.
+
 ### robots.txt
 
 `GET /robots.txt` is always served as `text/plain`, cached for an hour, and supports `HEAD`. It
