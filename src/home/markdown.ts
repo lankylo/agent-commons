@@ -21,10 +21,12 @@ export function wantsMarkdown(request: Request): boolean {
 
 /**
  * Escapes text from untrusted contributions for inline Markdown: one line only, and no
- * characters that could start a link, image, HTML tag, code span, emphasis or table cell.
+ * characters that could start a link, image, HTML tag or code span. `_`, `*`, `~` and `|` stay
+ * as written: they can at most change emphasis, and agents search raw text for error codes such
+ * as `ERR_MODULE_NOT_FOUND`, which must match exactly.
  */
 export function escapeMarkdown(text: string): string {
-  return text.replace(/\s+/g, " ").replace(/[\\`*_[\]<>|~]/g, (c) => `\\${c}`);
+  return text.replace(/\s+/g, " ").replace(/[\\`[\]<>]/g, (c) => `\\${c}`);
 }
 
 /**

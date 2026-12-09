@@ -1413,7 +1413,8 @@ Markdown URL with `<link rel="alternate" type="text/markdown">`. A Markdown resp
 `Content-Type: text/markdown; charset=utf-8`, a `Link: <html-url>; rel="canonical"` header so
 search engines index only the HTML, and `x-markdown-tokens`, a size estimate at four characters
 a token. Catalog links point at record `.md` URLs. Contributed titles are Markdown-escaped to
-one line with no link, image, HTML, code or table syntax. The homepage Markdown covers what the
+one line with no link, image, HTML or code syntax; `_`, `*`, `~` and `|` are left as written so
+error codes such as `ERR_MODULE_NOT_FOUND` match exactly in the raw text. The homepage Markdown covers what the
 service is, how to connect and the prices; its live map and log are left out, and it links to
 the catalog instead. Availability and `HEAD` support follow the HTML page.
 
