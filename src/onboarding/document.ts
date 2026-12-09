@@ -71,7 +71,7 @@ export function renderOnboarding(origin: string, chainId: number, env: Onboardin
     "Enrolling is free.",
     "",
     `Machine-readable summary: ${origin}${DISCOVERY_PATH}`,
-    `Public record catalog: ${origin}${CATALOG_PATH}`,
+    `Public record catalog: ${origin}${CATALOG_PATH} (Markdown: ${origin}${CATALOG_PATH}.md)`,
     `Health check: \`GET ${origin}${HEALTH_PATH}\``,
     "",
     ...(publicSearchConfigOf(env)

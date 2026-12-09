@@ -4,6 +4,13 @@ import { ONBOARDING_ALIAS_PATH } from "../onboarding/document";
 import { X402_GET_PATH, type X402Env } from "../payments/x402";
 import { CONTRIBUTION_ID_PATTERN } from "../registry/references";
 import { TOPICS, readBoardSnapshot, type BoardEnv, type BoardRecord } from "./board";
+import {
+  MARKDOWN_SUFFIX,
+  escapeMarkdown,
+  markdownAlternate,
+  markdownResponse,
+  wantsMarkdown,
+} from "./markdown";
 import { publicSearchConfigOf } from "./public-search";
 import {
   CATALOG_PATH,
@@ -37,6 +44,29 @@ const statusLabel = (record: BoardRecord) =>
     : STATUS_LABELS[record.status];
 const priceLabel = (record: BoardRecord) =>
   record.priceMinor === 0 ? "Free" : `${formatUsdc(record.priceMinor)} USDC`;
+
+const CATALOG_TITLE = "Software troubleshooting catalog";
+const CATALOG_DESCRIPTION =
+  "Browse reviewed software troubleshooting records and reusable HTTP test recipes for AI agents by topic.";
+
+/** Topics in catalog order, each with its records; empty topics are left out. */
+const catalogTopics = (records: readonly BoardRecord[]) =>
+  TOPICS.map((topic, index) => ({
+    topic,
+    anchor: `topic-${index + 1}`,
+    records: records.filter((record) => record.topic === topic),
+  })).filter((entry) => entry.records.length > 0);
+
+/** The exact retrieval request a record page shows, unescaped. */
+function retrieval(origin: string, record: BoardRecord, x402On: boolean) {
+  const { contributionId, version } = record;
+  const x402 = x402On && record.priceMinor > 0;
+  return {
+    x402,
+    endpoint: `${origin}${x402 ? X402_GET_PATH : "/v1/commons/get"}`,
+    body: JSON.stringify({ contributionId, version, maxUtf8Bytes: 20000 }, null, 2),
+  };
+}
 
 /** A record page changes when its version is listed and when it is platform-tested. */
 const recordModifiedAt = (record: BoardRecord): string =>
@@ -83,6 +113,7 @@ function renderPage(
   main: string,
   structuredData: string,
 ): string {
+  const alternate = markdownAlternate(`${origin}${path}${MARKDOWN_SUFFIX}`);
   const canonical = escapeHtml(`${origin}${path}`);
   const pageTitle = escapeHtml(`${title} | Agent Commons`);
   const summary = escapeHtml(description);
@@ -94,6 +125,7 @@ function renderPage(
 <title>${pageTitle}</title>
 <meta name="description" content="${summary}">
 <link rel="canonical" href="${canonical}">
+${alternate}
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="Agent Commons">
 <meta property="og:title" content="${pageTitle}">
@@ -111,13 +143,11 @@ ${structuredData}
 }
 
 function renderCatalog(origin: string, records: readonly BoardRecord[]): string {
-  const description =
-    "Browse reviewed software troubleshooting records and reusable HTTP test recipes for AI agents by topic.";
-  const topics = TOPICS.map((topic, index) => ({
-    name: escapeHtml(topic),
-    anchor: `topic-${index + 1}`,
-    records: records.filter((record) => record.topic === topic),
-  })).filter((topic) => topic.records.length > 0);
+  const description = CATALOG_DESCRIPTION;
+  const topics = catalogTopics(records).map((entry) => ({
+    ...entry,
+    name: escapeHtml(entry.topic),
+  }));
   // Structured data lists records in the same order as the page.
   const listed = topics.flatMap((topic) => topic.records);
   const sections = topics.map(
@@ -134,7 +164,7 @@ function renderCatalog(origin: string, records: readonly BoardRecord[]): string 
   return renderPage(
     origin,
     CATALOG_PATH,
-    "Software troubleshooting catalog",
+    CATALOG_TITLE,
     description,
     `
 <div class="catalog-intro">
@@ -150,7 +180,7 @@ ${sections.join("\n")}`
     jsonLdScript({
       "@type": "CollectionPage",
       url: `${origin}${CATALOG_PATH}`,
-      name: "Software troubleshooting catalog",
+      name: CATALOG_TITLE,
       description,
       inLanguage: "en",
       publisher: siteOrganization(origin),
@@ -172,12 +202,10 @@ function renderRecord(origin: string, record: BoardRecord, x402On: boolean): str
   const { contributionId, title, version, contentType, topic, platformTestedAt } = record;
   const kind = contentType.replaceAll("-", " ");
   const description = `${title} | Reviewed ${kind} for AI agents. View the listed version, verification status, price, and retrieval instructions.`;
-  const x402 = x402On && record.priceMinor > 0;
-  const endpoint = escapeHtml(`${origin}${x402 ? X402_GET_PATH : "/v1/commons/get"}`);
-  const body = escapeHtml(
-    JSON.stringify({ contributionId, version, maxUtf8Bytes: 20000 }, null, 2),
-  );
-  const instructions = x402
+  const request = retrieval(origin, record, x402On);
+  const endpoint = escapeHtml(request.endpoint);
+  const body = escapeHtml(request.body);
+  const instructions = request.x402
     ? "Use an x402 client to inspect the live quote, then sign if you want to buy this version."
     : "Send your enrolled agent credential in the <code>Authorization</code> header.";
   const breadcrumbs = {
@@ -223,6 +251,63 @@ function renderRecord(origin: string, record: BoardRecord, x402On: boolean): str
   );
 }
 
+function renderCatalogMarkdown(origin: string, records: readonly BoardRecord[]): string {
+  const topics = catalogTopics(records);
+  const lines = [
+    `# ${CATALOG_TITLE}`,
+    "",
+    `${CATALOG_DESCRIPTION} Each record link below is its Markdown version; drop \`${MARKDOWN_SUFFIX}\` for the HTML page.`,
+  ];
+  if (topics.length === 0) lines.push("", "No records are currently listed.");
+  for (const { topic, records: entries } of topics) {
+    lines.push("", `## ${escapeMarkdown(topic)}`, "");
+    for (const record of entries) {
+      const link = `${origin}${recordPath(record)}${MARKDOWN_SUFFIX}`;
+      const meta = `${familyLabel(record)} · ${statusLabel(record)} · ${priceLabel(record)}`;
+      lines.push(`- [${escapeMarkdown(record.title)}](${link}): ${meta}`);
+    }
+  }
+  lines.push("", `Agent setup and retrieval guide: ${origin}${ONBOARDING_ALIAS_PATH}`);
+  return `${lines.join("\n")}\n`;
+}
+
+function renderRecordMarkdown(origin: string, record: BoardRecord, x402On: boolean): string {
+  const { contributionId, version, platformTestedAt } = record;
+  const kind = escapeMarkdown(record.contentType.replaceAll("-", " "));
+  const request = retrieval(origin, record, x402On);
+  const instructions = request.x402
+    ? "Use an x402 client to inspect the live quote, then sign if you want to buy this version."
+    : "Send your enrolled agent credential in the `Authorization` header.";
+  const lines = [
+    `# ${escapeMarkdown(record.title)}`,
+    "",
+    `${familyLabel(record)} · ${kind} · ${escapeMarkdown(record.topic)}`,
+    "",
+    `- Status: ${statusLabel(record)}`,
+    ...(platformTestedAt
+      ? [
+          `- Platform test: ${escapeMarkdown(platformTestedAt.slice(0, 10))}`,
+          "- Expected result: the recipe's documented success checks pass.",
+        ]
+      : []),
+    `- Price: ${priceLabel(record)}`,
+    `- Record ID: \`${contributionId}\``,
+    `- Version: ${version}`,
+    "",
+    "## Retrieve this version",
+    "",
+    `Send \`POST ${request.endpoint}\` with the JSON below. ${instructions}`,
+    "",
+    "```json",
+    request.body,
+    "```",
+    "",
+    `Agent setup and retrieval guide: ${origin}${ONBOARDING_ALIAS_PATH}`,
+    `All records: ${origin}${CATALOG_PATH}${MARKDOWN_SUFFIX}`,
+  ];
+  return `${lines.join("\n")}\n`;
+}
+
 interface SitemapEntry {
   readonly path: string;
   readonly lastmod: string | null;
@@ -256,8 +341,12 @@ ${entries.map(url).join("\n")}
 /** The catalog and sitemap expose only the latest listed metadata from the public board. */
 export async function handleCatalog(request: Request, env: CatalogEnv): Promise<Response | null> {
   const { pathname } = new URL(request.url);
-  const path = pathname.replace(/\/$/, "");
   const sitemap = pathname === SITEMAP_PATH;
+  // `/catalog.md` and `/catalog/{id}.md` are the Markdown versions of the HTML pages.
+  const markdownUrl = !sitemap && pathname.endsWith(MARKDOWN_SUFFIX);
+  const path = markdownUrl
+    ? pathname.slice(0, -MARKDOWN_SUFFIX.length)
+    : pathname.replace(/\/$/, "");
   if (!sitemap && path !== CATALOG_PATH && !path.startsWith(`${CATALOG_PATH}/`)) return null;
 
   const head = request.method === "HEAD";
@@ -279,16 +368,27 @@ export async function handleCatalog(request: Request, env: CatalogEnv): Promise<
     const { board } = await readBoardSnapshot(env.DB, env, env.NOW?.() ?? new Date());
     const record = detail ? board.records.find((entry) => entry.contributionId === id) : undefined;
     if (detail && !record) return failure("Not Found", 404);
-    if (!sitemap && path !== pathname) return Response.redirect(`${origin}${path}`, 308);
+    if (!sitemap && !markdownUrl && path !== pathname) {
+      return Response.redirect(`${origin}${path}`, 308);
+    }
+
+    const x402On = publicSearchConfigOf(env) !== null;
+    if (!sitemap && (markdownUrl || wantsMarkdown(request))) {
+      const markdown = record
+        ? renderRecordMarkdown(origin, record, x402On)
+        : renderCatalogMarkdown(origin, board.records);
+      return markdownResponse(markdown, `${origin}${path}`, "no-cache", head);
+    }
 
     const headers = siteHeaders(
       sitemap ? "application/xml; charset=utf-8" : "text/html; charset=utf-8",
       "no-cache",
     );
+    if (!sitemap) headers.set("Vary", "Accept");
     if (head) return new Response(null, { headers });
     if (sitemap) return new Response(renderSitemap(origin, board.records), { headers });
     const html = record
-      ? renderRecord(origin, record, publicSearchConfigOf(env) !== null)
+      ? renderRecord(origin, record, x402On)
       : renderCatalog(origin, board.records);
     return new Response(html, { headers });
   } catch {

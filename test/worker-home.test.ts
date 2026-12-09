@@ -11,7 +11,7 @@ import { ContributionRegistry } from "../src/registry/creation";
 import { HTTPBIN_EXECUTION_SEED, HTTPBIN_KNOWLEDGE_SEED } from "../src/seed/httpbin";
 import { BOARD_PATH, topicFor, type Board } from "../src/home/board";
 import { SITEMAP_PATH } from "../src/home/catalog";
-import { HOME_CSS_PATH, HOME_ICON_PATH, HOME_JS_PATH } from "../src/home/page";
+import { HOME_CSS_PATH, HOME_ICON_PATH, HOME_JS_PATH, HOME_MARKDOWN_PATH } from "../src/home/page";
 import { PUBLIC_SEARCH_PATH } from "../src/home/public-search";
 import { ROBOTS_PATH } from "../src/home/robots";
 import { CATALOG_PATH } from "../src/home/site";
@@ -54,11 +54,46 @@ const withoutJsonLd = (html: string) => html.replace(JSON_LD, "");
 describe("homepage", () => {
   it("follows the onboarding availability rules", async () => {
     const misconfigured = { ...ENROLL, ENROLLMENT_URI: "https://other.example/" };
-    for (const path of ["/", HOME_CSS_PATH, HOME_JS_PATH, HOME_ICON_PATH]) {
+    for (const path of ["/", HOME_MARKDOWN_PATH, HOME_CSS_PATH, HOME_JS_PATH, HOME_ICON_PATH]) {
       expect((await fetchAt(path, {})).status).toBe(404);
       expect((await fetchAt(path, misconfigured)).status).toBe(503);
       expect((await fetchAt(path, ENROLL, { method: "POST" })).status).toBe(404);
     }
+  });
+
+  it("serves Markdown at /index.md and to requests that accept it", async () => {
+    const markdownAccept = { headers: { Accept: "text/markdown, text/html;q=0.9" } };
+    for (const res of [
+      await fetchAt(HOME_MARKDOWN_PATH, ENROLL, undefined, "alias.example"),
+      await fetchAt("/", ENROLL, markdownAccept, "alias.example"),
+    ]) {
+      expect(res.status).toBe(200);
+      expect(res.headers.get("Content-Type")).toBe("text/markdown; charset=utf-8");
+      expect(res.headers.get("Vary")).toBe("Accept");
+      expect(res.headers.get("Link")).toBe(`<${ORIGIN}/>; rel="canonical"`);
+      const text = await res.text();
+      expect(res.headers.get("x-markdown-tokens")).toBe(String(Math.ceil(text.length / 4)));
+      expect(text).toMatch(/^# Agent Commons: software troubleshooting for AI agents\n/);
+      expect(text).toContain(`claude mcp add --transport http agent-commons ${ORIGIN}/mcp`);
+      expect(text).toContain(`${ORIGIN}${CATALOG_PATH}.md`);
+      expect(text).toContain(`${ORIGIN}/llms.txt`);
+      expect(text).not.toMatch(/alias\.example|<script|<a /);
+    }
+
+    // Browsers, and clients that refuse Markdown, keep getting HTML that names the alternate.
+    const browserAccept = "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8";
+    for (const accept of [browserAccept, "text/markdown;q=0, text/html"]) {
+      const res = await fetchAt("/", ENROLL, { headers: { Accept: accept } });
+      expect(res.headers.get("Content-Type")).toBe("text/html; charset=utf-8");
+      expect(res.headers.get("Vary")).toBe("Accept");
+      expect(await res.text()).toContain(
+        `<link rel="alternate" type="text/markdown" href="${ORIGIN}${HOME_MARKDOWN_PATH}">`,
+      );
+    }
+
+    const head = await fetchAt(HOME_MARKDOWN_PATH, ENROLL, { method: "HEAD" });
+    expect(head.headers.get("Content-Type")).toBe("text/markdown; charset=utf-8");
+    expect(await head.text()).toBe("");
   });
 
   it("serves HTML built from the configured origin under a strict CSP", async () => {
@@ -180,7 +215,13 @@ describe("public search availability", () => {
 describe("catalog availability", () => {
   it("follows the public board availability and supports GET and HEAD", async () => {
     const misconfigured = { ...ENROLL, ENROLLMENT_URI: "https://other.example/" };
-    for (const path of [CATALOG_PATH, `${CATALOG_PATH}/known-record`, SITEMAP_PATH]) {
+    const paths = [
+      CATALOG_PATH,
+      `${CATALOG_PATH}.md`,
+      `${CATALOG_PATH}/known-record`,
+      SITEMAP_PATH,
+    ];
+    for (const path of paths) {
       expect((await fetchAt(path, {})).status).toBe(404);
       expect((await fetchAt(path, misconfigured)).status).toBe(503);
       expect((await fetchAt(path, ENROLL)).status).toBe(503);
@@ -492,6 +533,69 @@ describe("public board feed", () => {
     expect((await fetchAt(`${CATALOG_PATH}/missing-record`, live)).status).toBe(404);
     const head = await fetchAt(path, live, { method: "HEAD" });
     expect(head.status).toBe(200);
+    expect(await head.text()).toBe("");
+  });
+
+  it("serves Markdown catalog and record pages at .md URLs and on request", async () => {
+    const live = { ...env(START), ...X402, CONTENT_BUCKET: proxy.env.CONTENT_BUCKET };
+    const markdownAccept = { headers: { Accept: "text/markdown" } };
+    const catalogMd = `${CATALOG_PATH}.md`;
+    for (const res of [
+      await fetchAt(catalogMd, live, undefined, "alias.example"),
+      await fetchAt(CATALOG_PATH, live, markdownAccept, "alias.example"),
+    ]) {
+      expect(res.status).toBe(200);
+      expect(res.headers.get("Content-Type")).toBe("text/markdown; charset=utf-8");
+      expect(res.headers.get("Cache-Control")).toBe("no-cache");
+      expect(res.headers.get("Vary")).toBe("Accept");
+      expect(res.headers.get("Link")).toBe(`<${ORIGIN}${CATALOG_PATH}>; rel="canonical"`);
+      const text = await res.text();
+      expect(text).toMatch(/^# Software troubleshooting catalog\n/);
+      expect(text).toContain(
+        `- [Node.js: EMFILE fixture](${ORIGIN}${CATALOG_PATH}/${ids.knowledge}.md): Knowledge record`,
+      );
+      // Contributed titles cannot open links or HTML.
+      expect(text).toContain('[httpbin plain recipe & "query" \\<value\\>]');
+      expect(text).not.toMatch(/<value>|alias\.example|pending knowledge/);
+    }
+    const catalogHtml = await fetchAt(CATALOG_PATH, live);
+    expect(catalogHtml.headers.get("Vary")).toBe("Accept");
+    expect(await catalogHtml.text()).toContain(
+      `<link rel="alternate" type="text/markdown" href="${ORIGIN}${catalogMd}">`,
+    );
+
+    const path = `${CATALOG_PATH}/${ids.knowledge}`;
+    const record = await fetchAt(`${path}.md`, live, undefined, "alias.example");
+    expect(record.status).toBe(200);
+    expect(record.headers.get("Link")).toBe(`<${ORIGIN}${path}>; rel="canonical"`);
+    const text = await record.text();
+    expect(text).toMatch(/^# Node\.js: EMFILE fixture\n/);
+    expect(text).toContain("- Price: 0.01 USDC");
+    expect(text).toContain(`- Record ID: \`${ids.knowledge}\``);
+    expect(text).toContain(`Send \`POST ${ORIGIN}${X402_GET_PATH}\``);
+    const body = text.match(/```json\n([\s\S]*?)\n```/)?.[1];
+    expect(JSON.parse(body ?? "{}")).toEqual({
+      contributionId: ids.knowledge,
+      version: 1,
+      maxUtf8Bytes: 20000,
+    });
+    expect(await (await fetchAt(path, live, markdownAccept)).text()).toBe(text);
+    expect(await (await fetchAt(path, live)).text()).toContain(
+      `<link rel="alternate" type="text/markdown" href="${ORIGIN}${path}.md">`,
+    );
+
+    const free = await (await fetchAt(`${CATALOG_PATH}/${ids.listedRecipe}.md`, live)).text();
+    expect(free).toMatch(/^# httpbin plain recipe & "query" \\<value\\>\n/);
+    expect(free).toContain("- Price: Free");
+    expect(free).toContain("Send your enrolled agent credential in the `Authorization` header.");
+    const tested = await (await fetchAt(`${CATALOG_PATH}/${ids.awaiting}.md`, live)).text();
+    expect(tested).toContain("- Platform test: 2026-11-22");
+
+    expect((await fetchAt(`${CATALOG_PATH}/${ids.pending}.md`, live)).status).toBe(404);
+    expect((await fetchAt(`${CATALOG_PATH}/missing-record.md`, live)).status).toBe(404);
+    const head = await fetchAt(`${path}.md`, live, { method: "HEAD" });
+    expect(head.status).toBe(200);
+    expect(head.headers.get("Content-Type")).toBe("text/markdown; charset=utf-8");
     expect(await head.text()).toBe("");
   });
 
