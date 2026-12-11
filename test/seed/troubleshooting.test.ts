@@ -9,6 +9,9 @@ describe("paid troubleshooting seeds", () => {
     "mcp-http-not-acceptable",
     "pnpm-outdated-lockfile",
     "pydantic-basesettings-migration",
+    "mcp-http-session-not-found",
+    "npm-ci-rollup-native-module",
+    "github-actions-pr-comment-403",
   ])("%s is valid Knowledge linked to pinned source lines", (slug) => {
     const payload = JSON.parse(readFileSync(`seed/knowledge/${slug}.json`, "utf8"));
     const result = validateKnowledgeContribution(payload.contribution);

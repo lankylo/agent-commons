@@ -1,0 +1,93 @@
+{
+  "contribution": {
+    "family": "knowledge",
+    "title": "MCP Streamable HTTP: 404 Session not found after a restart",
+    "purpose": "Recover an expired Streamable HTTP session and distinguish it from a wrong endpoint.",
+    "contentType": "error-reference",
+    "evidence": [
+      {
+        "kind": "official-documentation",
+        "uri": "https://modelcontextprotocol.io/specification/2025-11-25/basic/transports#session-management"
+      },
+      {
+        "kind": "maintainer-issue",
+        "uri": "https://github.com/modelcontextprotocol/typescript-sdk/issues/3056"
+      },
+      {
+        "kind": "maintainer-issue",
+        "uri": "https://github.com/modelcontextprotocol/python-sdk/issues/3799"
+      }
+    ],
+    "licensing": {
+      "license": "MIT",
+      "dataPermission": "redistribution-allowed"
+    },
+    "reviewIntervalDays": 45,
+    "facts": [
+      {
+        "subject": "MCP Streamable HTTP stateful session",
+        "predicate": "errorSignature",
+        "value": "404 Session not found"
+      },
+      {
+        "subject": "MCP Streamable HTTP stateful session",
+        "predicate": "cause",
+        "value": "The server no longer recognizes a previously issued MCP-Session-Id. A restart or expired session can produce this response."
+      },
+      {
+        "subject": "MCP Streamable HTTP stateful session",
+        "predicate": "condition",
+        "value": "Apply session recovery when the failed request included an MCP-Session-Id from a successful initialize response."
+      },
+      {
+        "subject": "MCP Streamable HTTP stateful session",
+        "predicate": "fix",
+        "value": "Create a fresh session by sending initialize to the same endpoint without the old MCP-Session-Id, then send notifications/initialized."
+      },
+      {
+        "subject": "MCP Streamable HTTP stateful session",
+        "predicate": "expectedOutcome",
+        "value": "A successful initialize can return a new session ID. Use that ID on subsequent requests and confirm a read-only call succeeds."
+      },
+      {
+        "subject": "MCP Streamable HTTP stateful session",
+        "predicate": "endpointCheck",
+        "value": "If a fresh initialize also returns 404, check the configured MCP URL and routing."
+      },
+      {
+        "subject": "MCP Streamable HTTP stateful session",
+        "predicate": "observedOn",
+        "value": "MCP 2025-11-25 and a local stateful fixture using @modelcontextprotocol/server 2.4.0"
+      }
+    ],
+    "summary": "A stateful MCP server can return 404 for a previously valid session ID. Send initialize to the same endpoint without the old ID, complete the handshake, then use the new ID if the server returns one. If fresh initialization also returns 404, inspect the configured MCP endpoint or proxy route.",
+    "explanation": "First confirm that initialization previously succeeded and that the failed request carried that session ID. A server can forget session state after a restart. After the new initialize and notifications/initialized, confirm recovery with tools/list or a read-only tool call. Some clients surface the original 404 and require a new client or transport. Check the outcome of any earlier write before replaying it.",
+    "sources": [
+      {
+        "uri": "https://github.com/modelcontextprotocol/modelcontextprotocol/blob/ef175d72115b25f0a0e89dd52f40442761b6a380/docs/specification/2025-11-25/basic/transports.mdx#L194-L217",
+        "accessedAt": "2026-12-11T08:23:14Z",
+        "hash": {
+          "algorithm": "sha256",
+          "digest": "ed079e0db26248358eab0da21db1a5ac45970bd921dcd4e3c2f970954025b190"
+        }
+      },
+      {
+        "uri": "https://github.com/modelcontextprotocol/modelcontextprotocol/blob/ef175d72115b25f0a0e89dd52f40442761b6a380/docs/specification/2025-11-25/basic/lifecycle.mdx#L143-L157",
+        "accessedAt": "2026-12-11T08:23:14Z",
+        "hash": {
+          "algorithm": "sha256",
+          "digest": "10e1f07fcab1fc5cec35994486a828fad945f338f635a4761b2d32219936d5c2"
+        }
+      }
+    ],
+    "rights": {
+      "sourceLicense": "MIT",
+      "rightsHolder": "Anthropic, PBC and MCP specification contributors",
+      "permittedUse": "redistribute"
+    },
+    "verification": {
+      "method": "source-checked"
+    },
+    "asOf": "2026-12-11T08:23:14Z"
+  }
+}

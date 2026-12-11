@@ -1,0 +1,93 @@
+{
+  "contribution": {
+    "family": "knowledge",
+    "title": "npm ci on Linux: Cannot find module @rollup/rollup-linux-x64-gnu",
+    "purpose": "Diagnose whether a Rollup CI failure comes from optional dependency installation, the lockfile, or a native loader mismatch.",
+    "contentType": "error-reference",
+    "evidence": [
+      {
+        "kind": "source-code",
+        "uri": "https://github.com/rollup/rollup/blob/55a8fd5a70820f274921edf394efbbaa620f0962/native.js"
+      },
+      {
+        "kind": "maintainer-issue",
+        "uri": "https://github.com/npm/cli/issues/4828"
+      },
+      {
+        "kind": "maintainer-issue",
+        "uri": "https://github.com/npm/cli/issues/10043"
+      }
+    ],
+    "licensing": {
+      "license": "MIT",
+      "dataPermission": "redistribution-allowed"
+    },
+    "reviewIntervalDays": 45,
+    "facts": [
+      {
+        "subject": "Rollup 4 native package in npm CI",
+        "predicate": "errorSignature",
+        "value": "Cannot find module @rollup/rollup-linux-x64-gnu"
+      },
+      {
+        "subject": "Rollup 4 native package in npm CI",
+        "predicate": "lockfileError",
+        "value": "Missing: @rollup/rollup-linux-x64-gnu@4.52.5 from lock file"
+      },
+      {
+        "subject": "Rollup 4 native package in npm CI",
+        "predicate": "cause",
+        "value": "The target platform package may be absent from installation or from the lockfile. Rollup can also wrap native load errors in the same outer message."
+      },
+      {
+        "subject": "Rollup 4 native package in npm CI",
+        "predicate": "expectedNativePackage",
+        "value": "Linux x64 glibc uses @rollup/rollup-linux-x64-gnu. Linux x64 musl uses @rollup/rollup-linux-x64-musl."
+      },
+      {
+        "subject": "Rollup 4 native package in npm CI",
+        "predicate": "fix",
+        "value": "If the lockfile has the package, include optional dependencies and do a clean install for the CI target. If it is missing, regenerate and review the lockfile with the project npm version."
+      },
+      {
+        "subject": "Rollup 4 native package in npm CI",
+        "predicate": "loaderCheck",
+        "value": "If the package is present, read the nested cause for ERR_DLOPEN_FAILED or a GLIBC version error and check the runner or image."
+      },
+      {
+        "subject": "Rollup 4 native package in npm CI",
+        "predicate": "observedOn",
+        "value": "Linux x64 glibc with Node 24.22.3, npm 11.19.1 and Rollup 4.52.5"
+      }
+    ],
+    "summary": "Check the runner’s OS, architecture and libc, then compare the required Rollup package with the lockfile and installed packages. npm can omit optional dependencies, and Rollup also wraps native load failures in the outer “Cannot find module” message. A clean install with optional dependencies and a successful build on the target runner confirm the fix.",
+    "explanation": "With the expected native package present in the lockfile, inspect npm’s optional dependency settings and run a clean target install with optional dependencies included. When the lockfile omits the target entry, regenerate it with the project’s pinned toolchain in a clean workspace, review the diff and rerun npm ci on the target. If the package is installed, inspect the nested error and match the image’s libc and architecture. The local test produced the import error with optional packages omitted and an npm ci error with the native entry removed from a fixture lockfile.",
+    "sources": [
+      {
+        "uri": "https://github.com/rollup/rollup/blob/55a8fd5a70820f274921edf394efbbaa620f0962/native.js#L34-L42",
+        "accessedAt": "2026-12-11T08:23:14Z",
+        "hash": {
+          "algorithm": "sha256",
+          "digest": "81ce269298a82720d163c7fd510719816a163030401042e7f4cfb45b8d418da1"
+        }
+      },
+      {
+        "uri": "https://github.com/rollup/rollup/blob/55a8fd5a70820f274921edf394efbbaa620f0962/native.js#L61-L104",
+        "accessedAt": "2026-12-11T08:23:14Z",
+        "hash": {
+          "algorithm": "sha256",
+          "digest": "ac0ac6dfd3fedb75ac3ed8240ba1f31e75042b5f763c24542069850a87c141ad"
+        }
+      }
+    ],
+    "rights": {
+      "sourceLicense": "MIT",
+      "rightsHolder": "Rollup contributors",
+      "permittedUse": "redistribute"
+    },
+    "verification": {
+      "method": "source-checked"
+    },
+    "asOf": "2026-12-11T08:23:14Z"
+  }
+}
