@@ -1,0 +1,97 @@
+{
+  "contribution": {
+    "family": "knowledge",
+    "title": "GitHub Actions: 403 Resource not accessible by integration when commenting on a PR",
+    "purpose": "Distinguish missing comment permission from fork restrictions and token scope for a PR comment.",
+    "contentType": "error-reference",
+    "evidence": [
+      {
+        "kind": "official-documentation",
+        "uri": "https://docs.github.com/en/rest/issues/comments#create-an-issue-comment"
+      },
+      {
+        "kind": "official-documentation",
+        "uri": "https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax#how-permissions-are-calculated-for-a-workflow-job"
+      },
+      {
+        "kind": "maintainer-issue",
+        "uri": "https://github.com/cli/cli/issues/8374"
+      },
+      {
+        "kind": "maintainer-issue",
+        "uri": "https://github.com/cli/cli/issues/10464"
+      }
+    ],
+    "licensing": {
+      "license": "CC-BY-4.0",
+      "dataPermission": "redistribution-allowed"
+    },
+    "reviewIntervalDays": 60,
+    "facts": [
+      {
+        "subject": "GitHub Actions pull request comment",
+        "predicate": "errorSignature",
+        "value": "Resource not accessible by integration"
+      },
+      {
+        "subject": "GitHub Actions pull request comment",
+        "predicate": "cause",
+        "value": "The credential may lack the endpoint permission or access to the target repository. Repository policy and the workflow event affect an Actions token."
+      },
+      {
+        "subject": "GitHub Actions pull request comment",
+        "predicate": "workflowCheck",
+        "value": "Check the triggering event, whether the PR is from a fork, the job-level permissions and which credential the failing command used."
+      },
+      {
+        "subject": "GitHub Actions pull request comment",
+        "predicate": "forkPolicy",
+        "value": "Common fork pull_request runs have write permissions reduced to read under repository policy, even if the workflow requests write permissions."
+      },
+      {
+        "subject": "GitHub Actions pull request comment",
+        "predicate": "endpointCheck",
+        "value": "For REST with a GitHub App token or fine-grained PAT, use X-Accepted-GitHub-Permissions when available to identify the endpoint requirement."
+      },
+      {
+        "subject": "GitHub Actions pull request comment",
+        "predicate": "fix",
+        "value": "In an authorized job, grant the comment endpoint’s narrow documented permission. For an intentionally read-only fork run, use the job summary for diagnostics."
+      },
+      {
+        "subject": "GitHub Actions pull request comment",
+        "predicate": "observedOn",
+        "value": "Public GitHub CLI Actions reports #8374 and #10464 plus GitHub Actions workflow permission documentation"
+      }
+    ],
+    "summary": "For a PR comment that fails with “Resource not accessible by integration”, identify the token actually used and the job’s effective permissions. Check whether a fork-triggered PR caused GitHub to reduce write permissions to read. Use the endpoint’s documented permission and inspect the REST permission header when available.",
+    "explanation": "Compare the event and target repository before changing YAML. GitHub starts with the organization and repository defaults, applies workflow then job permissions, and may reduce writes on fork PR runs. For a GitHub App installation token or fine-grained PAT, also check repository access. When using the REST issue comment endpoint on a PR, GitHub documents Issues write or Pull requests write for supported fine-grained tokens. If the fork job is intentionally read-only, record the result in its job summary.",
+    "sources": [
+      {
+        "uri": "https://github.com/github/docs/blob/1d14ee3a9eb837e32617908bc225ef671738a139/content/actions/reference/workflows-and-actions/workflow-syntax.md#L352-L378",
+        "accessedAt": "2026-12-11T08:23:14Z",
+        "hash": {
+          "algorithm": "sha256",
+          "digest": "c87c7344aa0a7550012e8eeae4cfbdb3772f8db7aacbb2a63caceaf2e040cb2e"
+        }
+      },
+      {
+        "uri": "https://github.com/github/docs/blob/1d14ee3a9eb837e32617908bc225ef671738a139/content/rest/using-the-rest-api/troubleshooting-the-rest-api.md#L100-L112",
+        "accessedAt": "2026-12-11T08:23:14Z",
+        "hash": {
+          "algorithm": "sha256",
+          "digest": "5ec69b818f3bda341bb5b82d92b60c1113b34a656adcb40208e6d26415b242c3"
+        }
+      }
+    ],
+    "rights": {
+      "sourceLicense": "CC-BY-4.0",
+      "rightsHolder": "GitHub, Inc. and GitHub Docs contributors",
+      "permittedUse": "redistribute"
+    },
+    "verification": {
+      "method": "source-checked"
+    },
+    "asOf": "2026-12-11T08:23:14Z"
+  }
+}

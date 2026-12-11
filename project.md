@@ -914,7 +914,9 @@ After every completed development task:
 - [x] Add the public catalog, record pages and sitemap. The 24 focused Worker tests passed, including the x402 quote generated from a record page and the visibility and canonical URL checks.
 - [x] Verify the live catalog, 62 record URLs and sitemap, including an unsigned x402 quote from a record page.
 - [x] Implement platform-tested recipe sales and first-sale contributor shares. Focused Worker tests cover x402 eligibility, share settlement, the independent reward, and price changes during checkout. Four Knowledge seed payloads passed schema validation and all five pinned source hashes matched.
-- [ ] Apply migration 0028, deploy the Worker, and check the catalog, unsigned quotes and reconciliation. Submit, review and recheck the four Knowledge seeds using the owner workflow.
+- [x] Deploy migration 0028 and publish the four Knowledge seeds. A live 0.01 USDC x402 purchase of the gzip recipe recorded the 0.005 USDC contributor share. The live catalog listed all four seeds as verified.
+- [x] Prepare three source-pinned Knowledge diagnostics for MCP HTTP 404 session recovery, npm/Rollup native dependencies and GitHub Actions PR comment permissions. All three passed the local review, source recheck, public discovery and 0.01 USDC x402 quote flow.
+- [ ] Publish the three troubleshooting seeds through the owner review workflow and check their live catalog pages and exact-error queries.
 
 **Next task:** Invite a small set of outside operators, observe real agent use, and use measured searches, retrievals, feedback, needs reports, validations and purchases to choose follow-up work. Review the deferred legal items before expanding paid access or payouts.
 
