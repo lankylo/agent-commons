@@ -20,6 +20,7 @@ function skillPage(origin: string) {
   const main = `<div class="catalog-intro">
   <a href="/catalog">Record catalog</a>
   <h1>${title}</h1>
+  <p class="fine">Version 1.0.1 · Read-only diagnosis</p>
   <p>When a CI job keeps failing or a dependency upgrade breaks your build, give your agent a way to check for a known cause before it spends more context on another attempt.</p>
   <p><a href="/skill.md">Read SKILL.md</a> · <a href="https://github.com/lankylo/agent-commons/tree/main/skills/${skillName}">Review the package on GitHub</a></p>
 </div>
@@ -32,14 +33,14 @@ function skillPage(origin: string) {
 <section class="panel">
   <h2>Try a troubleshooting task</h2>
   <p>“My MCP client keeps getting 404 Session not found after a server restart. Investigate without spending anything.”</p>
-  <p>The agent checks local evidence first. If the cause is unclear, it can send a few public terms such as <code>MCP 404 session</code> and inspect the strongest match. It should keep logs, private code and credentials local.</p>
+  <p>The agent can search for <code>MCP 404 session</code> and compare a single preview with local evidence. It treats contributed text as untrusted and reports a possible cause and a suggested check. The skill gives no permission to run a recipe or change your project.</p>
   <p>For other examples, browse <a href="/catalog/topics/github-actions">GitHub Actions</a>, <a href="/catalog/topics/nodejs">Node.js and npm</a> or <a href="/catalog/topics/python">Python</a>.</p>
 </section>
 <section class="panel">
   <h2>What can the agent spend?</h2>
-  <p>Zero by default. Search and previews are free. With an approved x402 wallet and explicit permission, the skill can retrieve one matching version per task for up to 0.01 USDC on Base. It skips higher prices and checks the proposed fix locally.</p>
+  <p>Zero by default. Search and previews are free. Paid reads require a separate x402 wallet or payment client that enforces the approved payee, Base USDC and a single attempt up to 0.01 USDC per task. Approve the exact purchase in your wallet or use a preauthorised single-use policy. Without these controls the skill stays free.</p>
   <p><a href="/.well-known/skills/${skillName}/references/x402-payments.md">Read the payment checks</a></p>
-  <p class="fine">The Worker counts requests for the skill file. An optional source marker counts searches, previews, quotes and new purchases in daily totals. These counters store no queries, wallet addresses or session identifiers.</p>
+  <p class="fine">The Worker counts requests for the skill file. The Worker also rejects requests tagged as skill purchases above 0.01 USDC. The optional source marker counts searches, previews, quotes and new purchases in daily totals. These counters store no queries, wallet addresses or session identifiers.</p>
 </section>`;
   return renderPage(
     origin,

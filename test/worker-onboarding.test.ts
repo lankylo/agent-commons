@@ -249,6 +249,9 @@ describe("public discovery documents", () => {
             ],
           },
         },
+        "/catalog/{contributionId}.json": {
+          get: { operationId: "previewRecord", responses: { 200: expect.any(Object) } },
+        },
         "/v1/x402/get": {
           post: {
             parameters: [
@@ -256,6 +259,7 @@ describe("public discovery documents", () => {
               { name: "PAYMENT-SIGNATURE", required: false },
             ],
             responses: {
+              403: { description: expect.stringContaining("skill price limit") },
               402: { headers: { "PAYMENT-REQUIRED": expect.any(Object) } },
               200: { headers: { "PAYMENT-RESPONSE": expect.any(Object) } },
             },

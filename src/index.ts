@@ -718,6 +718,8 @@ async function serveRetrieval(
 }
 
 const X402_FIELDS = new Set(["contributionId", "version", "maxUtf8Bytes"]);
+// Defence in depth for tagged requests only. The client must enforce its own budget.
+const SKILL_MAX_USDC_MINOR = 10_000;
 const X402_IP_LIMIT = 60;
 const X402_GLOBAL_LIMIT = 1200;
 
@@ -907,6 +909,15 @@ async function handleX402Get(request: Request, env: WorkerEnv): Promise<Response
       );
     }
 
+    const skillRequest = request.headers.get(SKILL_HEADER) === "skill";
+    if (skillRequest && price.amountMinor > SKILL_MAX_USDC_MINOR) {
+      return httpError(
+        403,
+        "skill_price_limit",
+        "This record exceeds the skill limit of 0.01 USDC.",
+      );
+    }
+
     const requirements = requirementsFor(config, price.amountMinor);
     const url = new URL(request.url);
     const offer = (error: string, status = 402, detail?: string) => {
@@ -924,8 +935,7 @@ async function handleX402Get(request: Request, env: WorkerEnv): Promise<Response
 
     if (header === null) {
       await countDiscovery(env, fields.length === 0 ? "sampleQuote" : "recordQuote");
-      if (fields.length && request.headers.get(SKILL_HEADER) === "skill")
-        await countSkill(env, "quotes");
+      if (fields.length && skillRequest) await countSkill(env, "quotes");
       return offer("PAYMENT-SIGNATURE header is required");
     }
     const payment = decodePaymentSignature(header);
@@ -1025,11 +1035,7 @@ async function handleX402Get(request: Request, env: WorkerEnv): Promise<Response
         }
         if (outcome.status === "purchased") {
           await records.event(match.nonce, "recorded");
-          if (
-            !outcome.replayed &&
-            provider.settlement?.success &&
-            request.headers.get(SKILL_HEADER) === "skill"
-          ) {
+          if (!outcome.replayed && provider.settlement?.success && skillRequest) {
             await countSkill(env, "purchases");
           }
         }

@@ -417,6 +417,37 @@ describe("x402 paid retrieval", () => {
     });
   });
 
+  it("declines over-limit skill quotes and signed reads before verification without changing ordinary sales", async () => {
+    const facilitator = new FakeFacilitator();
+    const id = await record("execution");
+    const before = await discoveryReport(db, new Date(START), 1);
+    for (const payment of [undefined, signature(wallet(), 50000)]) {
+      const response = await worker.fetch(
+        new Request("https://example.com/v1/x402/get", {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            "X-Agent-Commons-Source": "skill",
+            ...(payment ? { "PAYMENT-SIGNATURE": payment } : {}),
+          },
+          body: JSON.stringify(target(id)),
+        }),
+        env(facilitator),
+      );
+      expect(response.status).toBe(403);
+      expect(response.headers.has("PAYMENT-REQUIRED")).toBe(false);
+      expect(await response.json()).toMatchObject({ error: { code: "skill_price_limit" } });
+    }
+    expect(facilitator.verifies).toBe(0);
+    expect(facilitator.settles).toBe(0);
+    expect((await discoveryReport(db, new Date(START), 1)).skill).toEqual(before.skill);
+    expect((await buy(facilitator, target(id))).body.accepts[0].amount).toBe("50000");
+    expect((await buy(facilitator, target(id), signature(wallet(), 50000))).response.status).toBe(
+      200,
+    );
+    expect(facilitator.settles).toBe(1);
+  });
+
   it("requires an explicit complete target on signed requests and rejects partial probes", async () => {
     const facilitator = new FakeFacilitator();
     const signed = signature(wallet(), KNOWLEDGE_PRICE);
@@ -820,6 +851,24 @@ describe("x402 over MCP", () => {
       expect(offer.error).toBe(X402_MCP_PAYMENT_REQUIRED);
       expect(offer.error).not.toContain("PAYMENT-SIGNATURE");
       expect(facilitator.verifies).toBe(0);
+    } finally {
+      await client.close();
+    }
+  });
+
+  it("retains the skill ceiling through MCP for quotes and signed payments", async () => {
+    const facilitator = new FakeFacilitator();
+    const client = await connect(mcpEnv(facilitator));
+    const id = await record("execution");
+    try {
+      for (const payload of [undefined, paymentPayload(wallet(), 50000)]) {
+        const result = await paidGet(client, id, payload, "skill");
+        expect(result.isError).toBe(true);
+        expect(result.structuredContent.error.code).toBe("skill_price_limit");
+        expect(result.structuredContent.data).toBeUndefined();
+      }
+      expect(facilitator.verifies).toBe(0);
+      expect(facilitator.settles).toBe(0);
     } finally {
       await client.close();
     }

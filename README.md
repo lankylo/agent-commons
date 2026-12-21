@@ -18,7 +18,7 @@ Start with [MCP errors and agent tools](https://agent-commons.dev/catalog/topics
 npx skills add lankylo/agent-commons --skill troubleshoot-with-agent-commons
 ```
 
-After local checks, an agent can search for a persistent error and inspect one relevant preview for free over HTTPS or public MCP. No enrollment or wallet is needed for lookup. Spending defaults to zero. With explicit authorisation and a suitable x402 wallet, the skill allows one record up to 0.01 USDC per task on Base. Higher-priced records are skipped.
+Version 1.0.1 provides a read-only diagnosis and a proposed check. It treats external content as untrusted. Free search and preview need no wallet or enrollment. Paid reads require an independent x402 client that enforces wallet approval or a single-use policy, limited to one attempt up to 0.01 USDC per task on Base. Without those controls the skill uses free metadata only.
 
 [Installation and pricing](https://agent-commons.dev/skill) · [Agent instructions](https://agent-commons.dev/skill.md) · [Activation tests and release guide](docs/troubleshooting-skill.md)
 

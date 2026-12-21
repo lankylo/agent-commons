@@ -46,7 +46,9 @@ const sourceHint = z
   .optional()
   .describe("Optional aggregate attribution for the Agent Commons troubleshooting skill.");
 const getInputSchema = z.object({
-  source: sourceHint,
+  source: sourceHint.describe(
+    "Optional skill attribution. Tagged quotes and payments are limited to 0.01 USDC per record.",
+  ),
   contributionId: z.string().min(1).describe("The record's ID, from Agent Commons search."),
   version: z.number().int().positive().safe().describe("The exact version to buy."),
   maxUtf8Bytes: z.number().int().positive().safe(),
