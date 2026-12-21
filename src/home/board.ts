@@ -32,15 +32,21 @@ export const TOPICS = [
   "Dev tooling",
   "Kubernetes",
   "APIs & more",
+  "MCP",
+  "GitHub Actions",
+  "Cloudflare",
 ] as const;
 export type Topic = (typeof TOPICS)[number];
 
 const TOPIC_RULES: readonly (readonly [RegExp, Topic])[] = [
-  // First, so a Kubernetes title that mentions Docker or Node still lands in its own district.
+  [/\bgithub actions\b/i, "GitHub Actions"],
+  [/\bmcp\b/i, "MCP"],
+  [/\bcloudflare\b/i, "Cloudflare"],
+  // A Kubernetes title that mentions Docker or Node still lands in its own district.
   [/kubernetes|kubectl|\bk8s\b/i, "Kubernetes"],
-  [/\bnode(\.js)?\b|\bnpm\b/i, "Node.js"],
+  [/\bnode(\.js)?\b|\b(?:npm|pnpm)\b/i, "Node.js"],
   [/\bgit\b|github|\bssh\b/i, "Git & GitHub"],
-  [/\bpip\b|pypi|python/i, "Python"],
+  [/\bpip\b|pypi|python|pydantic/i, "Python"],
   [/httpbin|\bhttp client\b/i, "HTTP diagnostics"],
   [/eslint|docker|typescript|prettier|vite|webpack/i, "Dev tooling"],
 ];
@@ -67,6 +73,7 @@ export interface BoardRecord {
   /** Verification reward an outside validator can still earn, in USDC base units. */
   readonly rewardMinor: number;
   readonly listedAt: string;
+  readonly sourcesMatchedAt: string | null;
   readonly platformTestedAt: string | null;
 }
 
@@ -198,6 +205,8 @@ export async function buildBoard(db: D1Database, env: BoardEnv, now: Date): Prom
       priceMinor: prices(family, verified, validated).amountMinor,
       rewardMinor: status === "awaiting_validator" && paid ? VERIFICATION_REWARD.totalMinor : 0,
       listedAt: row.listed_at,
+      sourcesMatchedAt:
+        family === "knowledge" && t?.sourceStatus === "matched" ? t.sourceCheckedAt : null,
       platformTestedAt: row.tested_at,
     };
   });

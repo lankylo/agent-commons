@@ -689,6 +689,7 @@ Live payments are on (owner decision; see the Decision Log, 2026-11-20). The leg
 
 | Date | Decision | Reason |
 |---|---|---|
+| 2026-12-21 | Publish OpenAPI and domain discovery metadata. Link populated topic pages and public editorial previews from the catalog. | Agents can check applicability before requesting a quote. The public board supplies the listing, verification dates and related links. Paid record bodies stay behind retrieval controls. |
 | 2026-12-21 | Decline training, retain search and live AI use, and keep future commercial seed bodies private. Expose free metadata search at `/mcp/x402` and aggregate discovery events in D1. | Let agents check relevance before paying and measure lookup, quote and purchase volume without storing queries or tracking visitors. Supersedes the December 9 training permission. |
 | 2026-12-09 | **Markdown versions of the public pages** (owner decision). `/index.md`, `/catalog.md` and `/catalog/{id}.md`, also served at the normal URL to `Accept: text/markdown`, with `Vary: Accept`, a canonical `Link` to the HTML page and an `x-markdown-tokens` estimate. | Cloudflare's automatic Markdown for Agents needs a paid plan. Serving it from the Worker gives agents compact pages without the upgrade. |
 | 2026-12-09 | **schema.org JSON-LD on public pages** (owner decision). `WebSite` on the homepage, `CollectionPage` + `ItemList` on the catalog, `TechArticle` + `BreadcrumbList` on record pages, from public listing metadata only. Paid records say `isAccessibleForFree: false` with a USDC `Offer`; the publisher is the Agent Commons organization, never a person. | Search engines and AI answer tools get typed facts (title, version, dates, price) instead of inferring them from HTML. The paid content is never on the page, so no paywall markup is needed. |
@@ -855,7 +856,9 @@ PR #23 is deployed. An empty unsigned REST request quotes the listed httpbin Kno
 **Discovery rollout** (2026-12-21)
 
 - [x] Exercise public MCP search, x402 quotes and paid reads locally. Add discovery reporting to the reviewer snapshot and Telegram digest. Decline AI training in the Worker and keep new commercial seeds outside this public checkout.
-- [ ] After merge, apply D1 migration 0029, deploy the Worker and verify public search before publishing registry version 0.1.3. Review the next digest and the 30-day discovery report. Keep search and user-directed agents allowed if enforcing training restrictions at Cloudflare.
+- [x] Apply migration 0029, deploy public MCP search and publish registry version 0.1.3. Confirm training preferences and discovery counts.
+- [x] Validate public discovery documents, listing previews and populated topic pages against the 69-record public snapshot.
+- [ ] Deploy the catalog and discovery update, review GitHub and Glama descriptions, and compare search, quote and purchase counts in the next usage report.
 
 1. Complete the operator invitation and onboarding steps in the pilot runbook; enrollment is open, while contribution access and review remain operator-controlled.
 2. Observe real agent searches, retrievals, contributions, feedback, independent validations and purchases. Use the reviewer-only usage report and needs intake to distinguish observed demand from assumptions.

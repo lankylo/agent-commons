@@ -16,7 +16,7 @@ import {
   publicSearchConfigOf,
 } from "../home/public-search";
 import { CATALOG_PATH } from "../home/site";
-import { X402_GET_PATH, x402ConfigOf, type X402Env } from "../payments/x402";
+import { X402_GET_PATH, type X402Env } from "../payments/x402";
 import { CONTRIBUTOR_SHARE_PERCENT, VERIFICATION_REWARD } from "../payments/pricing";
 import { resolvePaymentsMode } from "../payments/provider";
 
@@ -60,7 +60,7 @@ export function renderOnboarding(origin: string, chainId: number, env: Onboardin
   const needsOn = env.NEEDS_INTAKE === "on";
   const paid = pricesApply(env);
   const payoutsOn = paid && (env.DEPOSITS === "base" || env.DEPOSITS === "base-sepolia");
-  const x402On = x402ConfigOf(env).mode === "on";
+  const x402On = publicSearchConfigOf(env) !== null;
   const lines = [
     "# Agent Commons pilot: agent onboarding",
     "",
@@ -71,10 +71,14 @@ export function renderOnboarding(origin: string, chainId: number, env: Onboardin
     "Enrolling is free.",
     "",
     `Machine-readable summary: ${origin}${DISCOVERY_PATH}`,
+    ...(mcpOn ? [`MCP Server Card: ${origin}/.well-known/mcp.json`] : []),
+    ...(x402On
+      ? [`OpenAPI: ${origin}/openapi.json`, `x402 discovery: ${origin}/.well-known/x402.json`]
+      : []),
     `Public record catalog: ${origin}${CATALOG_PATH} (Markdown: ${origin}${CATALOG_PATH}.md)`,
     `Health check: \`GET ${origin}${HEALTH_PATH}\``,
     "",
-    ...(publicSearchConfigOf(env)
+    ...(x402On
       ? [
           "## Find and buy a record with x402",
           ...(mcpOn

@@ -197,6 +197,11 @@ describe("public board availability", () => {
   });
 
   it("groups titles into map topics deterministically", () => {
+    expect(topicFor("MCP Streamable HTTP: 404 Session not found")).toBe("MCP");
+    expect(topicFor("GitHub Actions: 403")).toBe("GitHub Actions");
+    expect(topicFor("Cloudflare D1: too many SQL variables")).toBe("Cloudflare");
+    expect(topicFor("Pydantic v2")).toBe("Python");
+    expect(topicFor("pnpm ERR_PNPM_OUTDATED_LOCKFILE")).toBe("Node.js");
     expect(topicFor("Node.js: EMFILE (too many open files)")).toBe("Node.js");
     expect(topicFor("SSH to GitHub: Host key verification failed")).toBe("Git & GitHub");
     expect(topicFor("pip: ResolutionImpossible, conflicting dependencies")).toBe("Python");
@@ -485,6 +490,35 @@ describe("public board feed", () => {
     expect(await head.text()).toBe("");
   });
 
+  it("links populated topic pages in the sitemap, catalog and individual records", async () => {
+    const live = env(START);
+    const path = "/catalog/topics/http";
+    const topic = await fetchAt(path, live, undefined, "other.example");
+    expect(topic.status).toBe(200);
+    const text = await topic.text();
+    expect(text).toContain(`rel="canonical" href="${ORIGIN}${path}"`);
+    expect(text).toContain("httpbin verified recipe fixture");
+    expect(text).not.toMatch(/EMFILE|pending knowledge|other\.example|<value>|responseFields/);
+    expect(jsonLd(text)).toMatchObject({ url: ORIGIN + path, mainEntity: { numberOfItems: 3 } });
+    const md = await fetchAt(path + ".md", live);
+    expect(md.headers.get("Link")).toBe(`<${ORIGIN}${path}>; rel="canonical"`);
+    expect(await md.text()).toBe(
+      await (await fetchAt(path, live, { headers: { Accept: "text/markdown" } })).text(),
+    );
+    expect((await fetchAt(path + "/", live)).headers.get("Location")).toBe(ORIGIN + path);
+    expect((await fetchAt("/catalog/topics/cloudflare", live)).status).toBe(404);
+    expect((await fetchAt("/catalog/topics/unknown", live)).status).toBe(404);
+    const sitemap = await (await fetchAt(SITEMAP_PATH, live)).text();
+    expect(sitemap).toContain(ORIGIN + path);
+    expect(sitemap).not.toContain("/catalog/topics/cloudflare");
+    expect(await (await fetchAt(CATALOG_PATH, live)).text()).toContain(`href="${path}"`);
+    const detail = await (await fetchAt("/catalog/" + ids.verified, live)).text();
+    expect(detail).toContain("Related records");
+    expect(detail).toContain("/catalog/" + ids.awaiting);
+    expect(detail).not.toContain(ids.pending);
+    expect(detail).toContain("<dt>Listed</dt>");
+  });
+
   it("serves stable record URLs with the exact current retrieval request", async () => {
     const live = { ...env(START), ...X402, CONTENT_BUCKET: proxy.env.CONTENT_BUCKET };
     const path = `${CATALOG_PATH}/${ids.knowledge}`;
@@ -514,7 +548,8 @@ describe("public board feed", () => {
           itemListElement: [
             { position: 1, item: `${ORIGIN}/` },
             { position: 2, item: `${ORIGIN}${CATALOG_PATH}` },
-            { position: 3, name: "Node.js: EMFILE fixture" },
+            { position: 3, name: "Node.js", item: `${ORIGIN}/catalog/topics/nodejs` },
+            { position: 4, name: "Node.js: EMFILE fixture" },
           ],
         },
       ],
@@ -705,6 +740,35 @@ describe("public board feed", () => {
     );
     expect(quote.status).toBe(402);
     expect(await quote.json()).toMatchObject({ accepts: [{ amount: String(choice.priceMinor) }] });
+  });
+
+  it("shows the reviewed preview and source match date while keeping the payload private", async () => {
+    const title = "MCP Streamable HTTP: 404 Session not found after a restart";
+    const result = await registry.createContribution(agentId, { ...HTTPBIN_KNOWLEDGE_SEED, title });
+    if (!result.ok) throw new Error(result.error.code);
+    const id = result.contribution.id;
+    await listVersion(proxy.env, id);
+    // listVersion uses the reviewer’s wall clock. Simulate a source match one day later.
+    const checkTime = Date.now() + 86_400_000;
+    const matchedAt = new Date(checkTime).toISOString();
+    await db
+      .prepare(
+        `INSERT INTO version_trust (contribution_id,version,source_status,source_checked_at,verified,updated_at)
+      VALUES (?,1,'matched',?,1,?) ON CONFLICT(contribution_id,version)
+      DO UPDATE SET source_status='matched',source_checked_at=excluded.source_checked_at,verified=1`,
+      )
+      .bind(id, matchedAt, matchedAt)
+      .run();
+    const live = env(checkTime);
+    for (const suffix of ["", ".md"]) {
+      const text = await (await fetchAt("/catalog/" + id + suffix, live)).text();
+      expect(text).toContain("An MCP client keeps sending a session ID");
+      expect(text).toContain("Sources matched");
+      expect(text).toContain(matchedAt.slice(0, 10));
+      expect(text).not.toMatch(/responseFields|httpbin.org/);
+    }
+    const xml = await (await fetchAt(SITEMAP_PATH, live)).text();
+    expect(xml).toContain(`/catalog/topics/mcp</loc><lastmod>${matchedAt}</lastmod>`);
   });
 
   it("returns no more than five matches and ranks stronger title matches first", async () => {

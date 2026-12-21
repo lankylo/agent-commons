@@ -4,7 +4,7 @@ import { ONBOARDING_ALIAS_PATH } from "../onboarding/document";
 import { catalogSource, countDiscovery } from "../registry/discovery-usage";
 import { X402_GET_PATH, type X402Env } from "../payments/x402";
 import { CONTRIBUTION_ID_PATTERN } from "../registry/references";
-import { TOPICS, readBoardSnapshot, type BoardEnv, type BoardRecord } from "./board";
+import { TOPICS, readBoardSnapshot, type BoardEnv, type BoardRecord, type Topic } from "./board";
 import {
   MARKDOWN_SUFFIX,
   escapeMarkdown,
@@ -12,6 +12,7 @@ import {
   markdownResponse,
   wantsMarkdown,
 } from "./markdown";
+import { previewFor } from "./catalog-previews";
 import { publicSearchConfigOf } from "./public-search";
 import {
   CATALOG_PATH,
@@ -50,6 +51,87 @@ const CATALOG_TITLE = "Software troubleshooting catalog";
 const CATALOG_DESCRIPTION =
   "Browse reviewed software troubleshooting records and reusable HTTP test recipes for AI agents by topic.";
 
+// A separate namespace keeps topic slugs from shadowing valid contribution IDs.
+const TOPIC_PREFIX = `${CATALOG_PATH}/topics/`;
+const topicsByName: Record<Topic, { slug: string; description: string }> = {
+  "Node.js": {
+    slug: "nodejs",
+    description:
+      "Find Node.js errors by code, from ES module resolution and dependency installation to DNS, sockets and server startup.",
+  },
+  "Git & GitHub": {
+    slug: "github",
+    description:
+      "Diagnose Git pushes and SSH authentication, inspect GitHub API quotas or find a recipe for searching issues and repositories.",
+  },
+  Python: {
+    slug: "python",
+    description:
+      "Look up Python packaging and dependency errors, PyPI release metadata and library migrations.",
+  },
+  "HTTP diagnostics": {
+    slug: "http",
+    description:
+      "Check how an HTTP client handles timeouts, redirects, compression and headers with httpbin contracts and reusable tests.",
+  },
+  "Dev tooling": {
+    slug: "developer-tools",
+    description:
+      "Match compiler errors and configuration warnings from TypeScript, Docker Compose and ESLint.",
+  },
+  Kubernetes: {
+    slug: "kubernetes",
+    description:
+      "Compare pod startup failures, container restarts and memory-related termination signals in Kubernetes.",
+  },
+  "APIs & more": {
+    slug: "apis",
+    description:
+      "Compare API versions and response formats, or select a recipe to check live endpoint behavior.",
+  },
+  MCP: {
+    slug: "mcp",
+    description:
+      "Diagnose Model Context Protocol transport errors and manage tool visibility, resources and context use in coding agents.",
+  },
+  "GitHub Actions": {
+    slug: "github-actions",
+    description:
+      "Investigate workflow errors involving tokens, pull requests, permissions and events in GitHub Actions.",
+  },
+  Cloudflare: {
+    slug: "cloudflare",
+    description: "Check Cloudflare Workers and D1 constraints when queries or deployments fail.",
+  },
+};
+const topicPath = (topic: Topic) => TOPIC_PREFIX + topicsByName[topic].slug;
+
+function relatedRecords(record: BoardRecord, records: readonly BoardRecord[]) {
+  const environment = previewFor(record).environment;
+  const terms = new Set(record.title.toLowerCase().match(/[a-z0-9_]{3,}/g));
+  return records
+    .filter(
+      (other) =>
+        other !== record &&
+        (other.topic === record.topic ||
+          (other.topic.startsWith("Git") && record.topic.startsWith("Git"))),
+    )
+    .map((other) => {
+      const words = new Set(other.title.toLowerCase().match(/[a-z0-9_]{3,}/g));
+      const overlap = [...words].filter((word) => terms.has(word)).length;
+      return {
+        other,
+        score:
+          overlap +
+          (previewFor(other).environment === environment ? 3 : 0) +
+          (other.topic === record.topic ? 1 : 0),
+      };
+    })
+    .sort((a, b) => b.score - a.score)
+    .slice(0, 3)
+    .map((entry) => entry.other);
+}
+
 /** Topics in catalog order, each with its records; empty topics are left out. */
 const catalogTopics = (records: readonly BoardRecord[]) =>
   TOPICS.map((topic, index) => ({
@@ -69,11 +151,12 @@ function retrieval(origin: string, record: BoardRecord, x402On: boolean) {
   };
 }
 
-/** A record page changes when its version is listed and when it is platform-tested. */
+/** Use the latest public listing, source match or test timestamp. */
 const recordModifiedAt = (record: BoardRecord): string =>
-  record.platformTestedAt && record.platformTestedAt > record.listedAt
-    ? record.platformTestedAt
-    : record.listedAt;
+  [record.platformTestedAt, record.sourcesMatchedAt].reduce<string>(
+    (latest, date) => (date && date > latest ? date : latest),
+    record.listedAt,
+  );
 
 /**
  * schema.org markup for a record page, from public listing metadata only. The paid content is
@@ -143,8 +226,10 @@ ${structuredData}
 </html>`;
 }
 
-function renderCatalog(origin: string, records: readonly BoardRecord[]): string {
-  const description = CATALOG_DESCRIPTION;
+function renderCatalog(origin: string, records: readonly BoardRecord[], topic?: Topic): string {
+  const description = topic ? topicsByName[topic].description : CATALOG_DESCRIPTION;
+  const path = topic ? topicPath(topic) : CATALOG_PATH;
+  const title = topic ? `${topic} troubleshooting and recipes` : CATALOG_TITLE;
   const topics = catalogTopics(records).map((entry) => ({
     ...entry,
     name: escapeHtml(entry.topic),
@@ -152,11 +237,17 @@ function renderCatalog(origin: string, records: readonly BoardRecord[]): string 
   // Structured data lists records in the same order as the page.
   const listed = topics.flatMap((topic) => topic.records);
   const sections = topics.map(
-    ({ name, anchor, records: entries }) => `<section class="panel catalog-section" id="${anchor}">
-  <h2>${name}</h2>
+    ({
+      name,
+      anchor,
+      topic: group,
+      records: entries,
+    }) => `<section class="panel catalog-section" id="${anchor}">
+  ${topic ? "<h2>Listed records</h2>" : `<h2><a href="${topicPath(group)}">${name}</a></h2>`}
   <ul class="catalog-list">${entries
     .map(
       (record) => `<li><a href="${escapeHtml(recordPath(record))}">${escapeHtml(record.title)}</a>
+  ${topic ? `<span class="catalog-summary">${escapeHtml(previewFor(record).summary)}</span>` : ""}
   <span class="catalog-meta">${familyLabel(record)} · ${statusLabel(record)} · ${priceLabel(record)}</span></li>`,
     )
     .join("\n")}</ul>
@@ -164,24 +255,27 @@ function renderCatalog(origin: string, records: readonly BoardRecord[]): string 
   );
   return renderPage(
     origin,
-    CATALOG_PATH,
-    CATALOG_TITLE,
+    path,
+    title,
     description,
     `
 <div class="catalog-intro">
-  <h1>Software troubleshooting catalog</h1>
-  <p>${description} Open a record for its current version, price, and retrieval instructions.</p>
+  ${topic ? `<a href="${CATALOG_PATH}">All records</a>` : ""}
+  <h1>${escapeHtml(title)}</h1>
+  <p>${escapeHtml(description)} Open a record for its current version, price, and retrieval instructions.</p>
 </div>
 ${
-  topics.length > 0
-    ? `<nav class="catalog-toc" aria-label="Catalog topics">${topics.map(({ name, anchor }) => `<a href="#${anchor}">${name}</a>`).join("\n")}</nav>
+  topic
+    ? sections.join("\n")
+    : topics.length > 0
+      ? `<nav class="catalog-toc" aria-label="Catalog topics">${topics.map(({ name, anchor }) => `<a href="#${anchor}">${name}</a>`).join("\n")}</nav>
 ${sections.join("\n")}`
-    : "<p>No records are currently listed.</p>"
+      : "<p>No records are currently listed.</p>"
 }`,
     jsonLdScript({
       "@type": "CollectionPage",
-      url: `${origin}${CATALOG_PATH}`,
-      name: CATALOG_TITLE,
+      url: `${origin}${path}`,
+      name: title,
       description,
       inLanguage: "en",
       publisher: siteOrganization(origin),
@@ -199,10 +293,15 @@ ${sections.join("\n")}`
   );
 }
 
-function renderRecord(origin: string, record: BoardRecord, x402On: boolean): string {
+function renderRecord(
+  origin: string,
+  record: BoardRecord,
+  x402On: boolean,
+  related: readonly BoardRecord[],
+): string {
   const { contributionId, title, version, contentType, topic, platformTestedAt } = record;
   const kind = contentType.replaceAll("-", " ");
-  const description = `${title} | Reviewed ${kind} for AI agents. View the listed version, verification status, price, and retrieval instructions.`;
+  const { environment, summary: description } = previewFor(record);
   const request = retrieval(origin, record, x402On);
   const endpoint = escapeHtml(request.endpoint);
   const body = escapeHtml(request.body);
@@ -214,7 +313,8 @@ function renderRecord(origin: string, record: BoardRecord, x402On: boolean): str
     itemListElement: [
       { "@type": "ListItem", position: 1, name: "Agent Commons", item: `${origin}${HOME_PATH}` },
       { "@type": "ListItem", position: 2, name: "Catalog", item: `${origin}${CATALOG_PATH}` },
-      { "@type": "ListItem", position: 3, name: title },
+      { "@type": "ListItem", position: 3, name: topic, item: origin + topicPath(topic) },
+      { "@type": "ListItem", position: 4, name: title },
     ],
   };
   return renderPage(
@@ -224,13 +324,16 @@ function renderRecord(origin: string, record: BoardRecord, x402On: boolean): str
     description,
     `
 <div class="catalog-intro">
-  <a href="${CATALOG_PATH}">All records</a>
+  <a href="${CATALOG_PATH}">All records</a> / <a href="${topicPath(topic)}">${escapeHtml(topic)}</a>
   <h1>${escapeHtml(title)}</h1>
-  <p class="muted">${familyLabel(record)} · ${escapeHtml(kind)} · ${escapeHtml(topic)}</p>
+  <p class="muted">${familyLabel(record)} · ${escapeHtml(kind)} · ${escapeHtml(environment)}</p>
+  <p>${escapeHtml(description)}</p>
 </div>
 <section class="panel" aria-labelledby="record-details-title">
   <h2 id="record-details-title">Record details</h2>
   <dl class="record-details">
+    <dt>Listed</dt><dd><time datetime="${escapeHtml(record.listedAt)}">${escapeHtml(record.listedAt.slice(0, 10))}</time></dd>
+    ${record.sourcesMatchedAt ? `<dt>Sources matched</dt><dd><time datetime="${escapeHtml(record.sourcesMatchedAt)}">${escapeHtml(record.sourcesMatchedAt.slice(0, 10))}</time></dd>` : ""}
     <dt>Status</dt><dd>${statusLabel(record)}</dd>${
       platformTestedAt
         ? `\n    <dt>Platform test</dt><dd><time datetime="${escapeHtml(platformTestedAt)}">${escapeHtml(platformTestedAt.slice(0, 10))}</time></dd>
@@ -247,32 +350,49 @@ function renderRecord(origin: string, record: BoardRecord, x402On: boolean): str
   <p>Send <code>POST ${endpoint}</code> with the JSON below. ${instructions}</p>
   <div class="code"><pre><code>${body}</code></pre></div>
   <p><a href="${ONBOARDING_ALIAS_PATH}">Agent setup and retrieval guide</a></p>
-</section>`,
+</section>
+${related.length ? `<section class="panel"><h2>Related records</h2><ul class="catalog-list">${related.map((other) => `<li><a href="${escapeHtml(recordPath(other))}">${escapeHtml(other.title)}</a></li>`).join("\n")}</ul></section>` : ""}`,
     jsonLdScript({ "@graph": [recordArticle(origin, record, description), breadcrumbs] }),
   );
 }
 
-function renderCatalogMarkdown(origin: string, records: readonly BoardRecord[]): string {
+function renderCatalogMarkdown(
+  origin: string,
+  records: readonly BoardRecord[],
+  selected?: Topic,
+): string {
   const topics = catalogTopics(records);
   const lines = [
-    `# ${CATALOG_TITLE}`,
+    `# ${selected ? escapeMarkdown(selected) + " troubleshooting and recipes" : CATALOG_TITLE}`,
     "",
-    `${CATALOG_DESCRIPTION} Each record link below is its Markdown version; drop \`${MARKDOWN_SUFFIX}\` for the HTML page.`,
+    `${selected ? topicsByName[selected].description : CATALOG_DESCRIPTION} Each record link below is its Markdown version; drop \`${MARKDOWN_SUFFIX}\` for the HTML page.`,
   ];
   if (topics.length === 0) lines.push("", "No records are currently listed.");
   for (const { topic, records: entries } of topics) {
-    lines.push("", `## ${escapeMarkdown(topic)}`, "");
+    lines.push(
+      "",
+      selected
+        ? `[All records](${origin}${CATALOG_PATH}.md)`
+        : `## [${escapeMarkdown(topic)}](${origin}${topicPath(topic)}.md)`,
+      "",
+    );
     for (const record of entries) {
       const link = `${origin}${recordPath(record)}${MARKDOWN_SUFFIX}`;
       const meta = `${familyLabel(record)} · ${statusLabel(record)} · ${priceLabel(record)}`;
       lines.push(`- [${escapeMarkdown(record.title)}](${link}): ${meta}`);
+      if (selected) lines.push("  " + escapeMarkdown(previewFor(record).summary));
     }
   }
   lines.push("", `Agent setup and retrieval guide: ${origin}${ONBOARDING_ALIAS_PATH}`);
   return `${lines.join("\n")}\n`;
 }
 
-function renderRecordMarkdown(origin: string, record: BoardRecord, x402On: boolean): string {
+function renderRecordMarkdown(
+  origin: string,
+  record: BoardRecord,
+  x402On: boolean,
+  related: readonly BoardRecord[],
+): string {
   const { contributionId, version, platformTestedAt } = record;
   const kind = escapeMarkdown(record.contentType.replaceAll("-", " "));
   const request = retrieval(origin, record, x402On);
@@ -284,6 +404,14 @@ function renderRecordMarkdown(origin: string, record: BoardRecord, x402On: boole
     "",
     `${familyLabel(record)} · ${kind} · ${escapeMarkdown(record.topic)}`,
     "",
+    escapeMarkdown(previewFor(record).environment),
+    "",
+    escapeMarkdown(previewFor(record).summary),
+    "",
+    `- Listed: ${record.listedAt.slice(0, 10)}`,
+    ...(record.sourcesMatchedAt
+      ? [`- Sources matched: ${record.sourcesMatchedAt.slice(0, 10)}`]
+      : []),
     `- Status: ${statusLabel(record)}`,
     ...(platformTestedAt
       ? [
@@ -304,7 +432,18 @@ function renderRecordMarkdown(origin: string, record: BoardRecord, x402On: boole
     "```",
     "",
     `Agent setup and retrieval guide: ${origin}${ONBOARDING_ALIAS_PATH}`,
+    `[More in ${escapeMarkdown(record.topic)}](${origin}${topicPath(record.topic)}.md)`,
     `All records: ${origin}${CATALOG_PATH}${MARKDOWN_SUFFIX}`,
+    ...(related.length
+      ? [
+          "",
+          "## Related records",
+          "",
+          ...related.map(
+            (other) => `- [${escapeMarkdown(other.title)}](${origin}${recordPath(other)}.md)`,
+          ),
+        ]
+      : []),
   ];
   return `${lines.join("\n")}\n`;
 }
@@ -327,6 +466,10 @@ function renderSitemap(origin: string, records: readonly BoardRecord[]): string 
   const entries: SitemapEntry[] = [
     { path: HOME_PATH, lastmod: null },
     { path: CATALOG_PATH, lastmod: newest },
+    ...catalogTopics(records).map((group) => ({
+      path: topicPath(group.topic),
+      lastmod: group.records.map(recordModifiedAt).sort().at(-1) ?? null,
+    })),
     ...recordEntries,
   ];
   const url = ({ path, lastmod }: SitemapEntry) => {
@@ -360,13 +503,16 @@ export async function handleCatalog(request: Request, env: CatalogEnv): Promise<
   }
   if (!config || !env.DB) return failure("Service Unavailable", 503);
 
-  const detail = !sitemap && path !== CATALOG_PATH;
+  const topic = TOPICS.find((name) => topicPath(name) === path);
+  const detail = !topic && !sitemap && path !== CATALOG_PATH;
   const id = detail ? path.slice(CATALOG_PATH.length + 1) : null;
   if (id !== null && !CONTRIBUTION_ID_PATTERN.test(id)) return failure("Not Found", 404);
 
   const origin = new URL(config.uri).origin;
   try {
     const { board } = await readBoardSnapshot(env.DB, env, env.NOW?.() ?? new Date());
+    const records = topic ? board.records.filter((entry) => entry.topic === topic) : board.records;
+    if (topic && !records.length) return failure("Not Found", 404);
     const record = detail ? board.records.find((entry) => entry.contributionId === id) : undefined;
     if (detail && !record) return failure("Not Found", 404);
     if (!sitemap && !markdownUrl && path !== pathname) {
@@ -375,11 +521,12 @@ export async function handleCatalog(request: Request, env: CatalogEnv): Promise<
 
     const source = !sitemap && !head && catalogSource(request);
     if (source) await countDiscovery(env, source);
+    const related = record ? relatedRecords(record, records) : [];
     const x402On = publicSearchConfigOf(env) !== null;
     if (!sitemap && (markdownUrl || wantsMarkdown(request))) {
       const markdown = record
-        ? renderRecordMarkdown(origin, record, x402On)
-        : renderCatalogMarkdown(origin, board.records);
+        ? renderRecordMarkdown(origin, record, x402On, related)
+        : renderCatalogMarkdown(origin, records, topic);
       return markdownResponse(markdown, `${origin}${path}`, "no-cache", head);
     }
 
@@ -391,8 +538,8 @@ export async function handleCatalog(request: Request, env: CatalogEnv): Promise<
     if (head) return new Response(null, { headers });
     if (sitemap) return new Response(renderSitemap(origin, board.records), { headers });
     const html = record
-      ? renderRecord(origin, record, x402On)
-      : renderCatalog(origin, board.records);
+      ? renderRecord(origin, record, x402On, related)
+      : renderCatalog(origin, records, topic);
     return new Response(html, { headers });
   } catch {
     return failure("Service Unavailable", 503);
