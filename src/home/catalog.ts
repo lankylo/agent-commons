@@ -500,9 +500,9 @@ export async function handleCatalog(request: Request, env: CatalogEnv): Promise<
   const sitemap = pathname === SITEMAP_PATH;
   // `/catalog.md` and `/catalog/{id}.md` are the Markdown versions of the HTML pages.
   const markdownUrl = !sitemap && pathname.endsWith(MARKDOWN_SUFFIX);
-  const path = markdownUrl
-    ? pathname.slice(0, -MARKDOWN_SUFFIX.length)
-    : pathname.replace(/\/$/, "");
+  const jsonPreview = pathname.startsWith(CATALOG_PATH + "/") && pathname.endsWith(".json");
+  const suffix = jsonPreview ? ".json" : markdownUrl ? MARKDOWN_SUFFIX : "";
+  const path = suffix ? pathname.slice(0, -suffix.length) : pathname.replace(/\/$/, "");
   if (!sitemap && path !== CATALOG_PATH && !path.startsWith(`${CATALOG_PATH}/`)) return null;
 
   const head = request.method === "HEAD";
@@ -518,6 +518,7 @@ export async function handleCatalog(request: Request, env: CatalogEnv): Promise<
   const topic = TOPICS.find((name) => topicPath(name) === path);
   const detail = !topic && !sitemap && path !== CATALOG_PATH;
   const id = detail ? path.slice(CATALOG_PATH.length + 1) : null;
+  if (jsonPreview && !id) return failure("Not Found", 404);
   if (id !== null && !CONTRIBUTION_ID_PATTERN.test(id)) return failure("Not Found", 404);
 
   const origin = new URL(config.uri).origin;
@@ -527,6 +528,27 @@ export async function handleCatalog(request: Request, env: CatalogEnv): Promise<
     if (topic && !records.length) return failure("Not Found", 404);
     const record = detail ? board.records.find((entry) => entry.contributionId === id) : undefined;
     if (detail && !record) return failure("Not Found", 404);
+    // Only the exact listing and two labelled public fields. No related links, tool
+    // instructions, paid content, or user-controlled URLs in the response envelope.
+    if (jsonPreview && record) {
+      const headers = siteHeaders("application/json; charset=utf-8", "no-store");
+      headers.set("X-Robots-Tag", "noindex");
+      if (head) return new Response(null, { headers });
+      if (skillSource(searchParams)) await countSkill(env, "previews");
+      const { contributionId, version, family, priceMinor } = record;
+      const { environment, summary } = previewFor(record);
+      return Response.json(
+        {
+          schemaVersion: "public-preview/v1",
+          contributionId,
+          version,
+          family,
+          priceMinor,
+          untrusted: { environment, summary },
+        },
+        { headers },
+      );
+    }
     if (!sitemap && !markdownUrl && path !== pathname) {
       return Response.redirect(`${origin}${path}`, 308);
     }

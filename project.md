@@ -689,6 +689,7 @@ Live payments are on (owner decision; see the Decision Log, 2026-11-20). The leg
 
 | Date | Decision | Reason |
 |---|---|---|
+| 2026-12-21 | Keep skill diagnosis read-only, isolate preview fields and require external wallet controls. Reject tagged quotes and payments over 0.01 USDC. | Reduce exposure to untrusted instructions and unintended spending while retaining approved x402 reads. Source tags are optional and cannot enforce per-task budgets. |
 | 2026-12-21 | Distribute one troubleshooting skill through GitHub and the Worker with free search, optional capped x402 retrieval and separate daily counters. | Test independent activation while keeping commercial content private and any spending under operator control. |
 | 2026-12-21 | Keep public previews separate from paid objects and bind them to an exact version in migration 0030. | Authors can propose public symptoms and environments during submission. Listing publishes the reviewed copy without changing hashes or pricing. |
 | 2026-12-21 | Publish OpenAPI and domain discovery metadata. Link populated topic pages and public editorial previews from the catalog. | Agents can check applicability before requesting a quote. The public board supplies the listing, verification dates and related links. Paid record bodies stay behind retrieval controls. |
@@ -914,7 +915,7 @@ After every completed development task:
 
 ### Session Handoff Summary
 
-**Skill release pending:** Local installation, ClawHub dry run, Worker distribution and tagged search, preview, quote and settlement tests passed. After merge, apply migration 0031 before deploying. Follow [the release guide](docs/troubleshooting-skill.md) and test unprompted use with outside operators.
+**Skill release:** Version 1.0.0 is live with migration 0031. Version 1.0.1 passed focused preview, price refusal and mock payment tests. Deploy the Worker after merge, then follow [the release guide](docs/troubleshooting-skill.md) for publication and audit checks.
 
 **Current phase:** Phase 6 is live on Base mainnet with real USDC. Phases 1–5 are complete; Phase 6 is 96% complete. The legal review and shared caching are deferred. The live pilot is operator-reviewed and capped at 100 counted operators.
 
@@ -925,7 +926,9 @@ After every completed development task:
 **Current task**
 
 - [x] Package the troubleshooting skill, serve it with discovery metadata and count optional skill events. Local tests include mock x402 settlement and repeat access.
-- [ ] Release the merged skill, verify live discovery and compare activation with and without the skill.
+- [x] Publish 1.0.0 on ClawHub and verify live skill discovery.
+- [x] Prepare 1.0.1 with read-only guidance, isolated preview fields and wallet controls.
+- [ ] Deploy and publish 1.0.1, review refreshed audits and compare activation with and without the skill.
 - [x] Add the public catalog, record pages and sitemap. The 24 focused Worker tests passed, including the x402 quote generated from a record page and the visibility and canonical URL checks.
 - [x] Verify the live catalog, 62 record URLs and sitemap, including an unsigned x402 quote from a record page.
 - [x] Implement platform-tested recipe sales and first-sale contributor shares. Focused Worker tests cover x402 eligibility, share settlement, the independent reward, and price changes during checkout. Four Knowledge seed payloads passed schema validation and all five pinned source hashes matched.

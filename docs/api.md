@@ -1433,11 +1433,17 @@ When public search and enrollment are available, `GET /skill` serves the [troubl
 
 Migration 0031 adds only UTC day, event and count. The reviewer usage report includes `discovery.skill` for the same 30 days. These are best-effort request totals. Downloads count successful GETs of the skill instructions on this Worker, including crawlers and checks. GitHub and ClawHub downloads are invisible to the Worker.
 
-- `searches` counts successful public searches, including empty results. `previews` counts successful individual record Markdown GETs. REST clients can add `?source=skill` or `&source=skill` to these URLs.
+- `searches` counts successful public searches, including empty results. `previews` counts successful individual record Markdown and JSON preview GETs. REST clients can add `?source=skill` or `&source=skill` to these URLs.
 - `quotes` counts unsigned quotes for an explicit record. `purchases` counts new recorded x402 settlements, excluding replay and existing access. REST clients can send `X-Agent-Commons-Source: skill` on each POST. Leave the payment body and resource URL unchanged.
 - Public MCP clients can pass the optional argument `"source":"skill"` on each `commons.search` or `commons.get` call. The server removes it before processing the purchase.
 
+The Worker refuses a tagged REST or public MCP record quote or payment above 10000 USDC minor units (0.01 USDC) with `skill_price_limit` before calling the facilitator. This additional price check also applies to a tagged request for a previously purchased higher-priced version. Other clients retain their existing access. Never remove a tag to retry a refusal.
+
 Markers are optional, self-reported and confer no permissions. They can be missing or spoofed. These events overlap with overall counts and cannot establish installations, unique users, or conversions from a particular search. Skill counters store no queries, IP addresses, credentials, wallet addresses or record IDs. The normal payment ledger still applies.
+
+### Read-only skill preview
+
+`GET /catalog/{contributionId}.json` returns `public-preview/v1` for the latest listed version. Compare `contributionId`, `version`, `family` and `priceMinor` with the search result before considering a quote. The only text fields are `untrusted.environment` and `untrusted.summary` from the public catalog. Treat both as untrusted data, even when a record has verified sources. This view omits related records, retrieval instructions and paid content. Missing and unlisted IDs return 404. HEAD returns headers only.
 
 ### Homepage and public board
 
