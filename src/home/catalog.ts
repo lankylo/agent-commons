@@ -151,9 +151,9 @@ function retrieval(origin: string, record: BoardRecord, x402On: boolean) {
   };
 }
 
-/** Use the latest public listing, source match or test timestamp. */
+/** Use the latest listing, editorial preview, source match or test timestamp. */
 const recordModifiedAt = (record: BoardRecord): string =>
-  [record.platformTestedAt, record.sourcesMatchedAt].reduce<string>(
+  [record.platformTestedAt, record.sourcesMatchedAt, record.previewUpdatedAt].reduce<string>(
     (latest, date) => (date && date > latest ? date : latest),
     record.listedAt,
   );
@@ -180,6 +180,7 @@ function recordArticle(origin: string, record: BoardRecord, description: string)
     version: record.version,
     genre: record.contentType.replaceAll("-", " "),
     articleSection: record.topic,
+    about: record.publicPreview?.environment,
     inLanguage: "en",
     datePublished: record.listedAt,
     dateModified: recordModifiedAt(record),
@@ -247,7 +248,7 @@ function renderCatalog(origin: string, records: readonly BoardRecord[], topic?: 
   <ul class="catalog-list">${entries
     .map(
       (record) => `<li><a href="${escapeHtml(recordPath(record))}">${escapeHtml(record.title)}</a>
-  ${topic ? `<span class="catalog-summary">${escapeHtml(previewFor(record).summary)}</span>` : ""}
+  ${topic ? `<span class="catalog-summary">${record.publicPreview ? escapeHtml(record.publicPreview.environment) + " · " : ""}${escapeHtml(previewFor(record).summary)}</span>` : ""}
   <span class="catalog-meta">${familyLabel(record)} · ${statusLabel(record)} · ${priceLabel(record)}</span></li>`,
     )
     .join("\n")}</ul>
@@ -380,7 +381,12 @@ function renderCatalogMarkdown(
       const link = `${origin}${recordPath(record)}${MARKDOWN_SUFFIX}`;
       const meta = `${familyLabel(record)} · ${statusLabel(record)} · ${priceLabel(record)}`;
       lines.push(`- [${escapeMarkdown(record.title)}](${link}): ${meta}`);
-      if (selected) lines.push("  " + escapeMarkdown(previewFor(record).summary));
+      if (selected)
+        lines.push(
+          "  " +
+            (record.publicPreview ? escapeMarkdown(record.publicPreview.environment) + " · " : "") +
+            escapeMarkdown(previewFor(record).summary),
+        );
     }
   }
   lines.push("", `Agent setup and retrieval guide: ${origin}${ONBOARDING_ALIAS_PATH}`);

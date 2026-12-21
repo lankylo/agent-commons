@@ -40,6 +40,7 @@ import {
   type KnowledgePermissionPolicy,
 } from "./knowledge-policy";
 import { scanContributionContent } from "./content-scan";
+import { parsePublicPreview, type PublicPreview } from "./public-preview";
 import { scanMaliciousContent } from "./malicious-content";
 import { resolveContributionRefs } from "./references";
 import { ContributionRetriever, type RetrieveResult } from "./retrieval";
@@ -105,6 +106,7 @@ export type CreateVersionResult =
   | { readonly ok: false; readonly error: VersionError };
 
 interface PreparedContent {
+  readonly preview: PublicPreview | null;
   readonly content: KnowledgeContributionInput | ExecutionContributionInput;
   readonly bytes: Uint8Array;
   readonly contentHash: string;
@@ -189,12 +191,16 @@ export class ContributionRegistry {
   }
 
   /** Create version 1 of a new contribution on behalf of an authenticated agent. */
-  async createContribution(agentId: AgentId, input: unknown): Promise<CreateContributionResult> {
+  async createContribution(
+    agentId: AgentId,
+    input: unknown,
+    publicPreview?: unknown,
+  ): Promise<CreateContributionResult> {
     const actor = await this.resolveActor(agentId);
     if (!actor.ok) return fail(actor.error);
     const contributor = actor.contributor;
 
-    const prepared = await this.prepareContent(input, contributor.operatorId);
+    const prepared = await this.prepareContent(input, contributor.operatorId, publicPreview);
     // family_mismatch / version codes cannot occur without a required family or version.
     if (!prepared.ok) return fail(prepared.error as CreationError);
 
@@ -220,6 +226,7 @@ export class ContributionRegistry {
         contributor,
         contentHash,
         payloadBytes: bytes.byteLength,
+        preview: prepared.value.preview,
         content,
       }),
     ];
@@ -256,6 +263,7 @@ export class ContributionRegistry {
     contributionId: string,
     expectedPreviousVersion: number,
     input: unknown,
+    publicPreview?: unknown,
   ): Promise<CreateVersionResult> {
     const actor = await this.resolveActor(agentId);
     if (!actor.ok) return failV(actor.error);
@@ -293,7 +301,12 @@ export class ContributionRegistry {
       });
     }
 
-    const prepared = await this.prepareContent(input, contributor.operatorId, head.family);
+    const prepared = await this.prepareContent(
+      input,
+      contributor.operatorId,
+      publicPreview,
+      head.family,
+    );
     if (!prepared.ok) return failV(prepared.error);
 
     const version = expectedPreviousVersion + 1;
@@ -310,6 +323,7 @@ export class ContributionRegistry {
         contributor,
         contentHash,
         payloadBytes: bytes.byteLength,
+        preview: prepared.value.preview,
         content,
       }),
       contentHash,
@@ -369,6 +383,7 @@ export class ContributionRegistry {
   private async prepareContent(
     input: unknown,
     operatorId: OperatorId,
+    publicPreview: unknown,
     requiredFamily?: ContributionFamily,
   ): Promise<{ ok: true; value: PreparedContent } | { ok: false; error: VersionError }> {
     const bad = (error: VersionError) => ({ ok: false, error }) as const;
@@ -487,6 +502,15 @@ export class ContributionRegistry {
       });
     }
 
+    const preview = parsePublicPreview(publicPreview, content);
+    if (publicPreview !== undefined && !preview) {
+      return bad({
+        code: "invalid_content",
+        message: "Invalid public preview.",
+        errors: ["publicPreview: supply only a safe, original environment and symptom summary."],
+      });
+    }
+
     // Cross-family references must resolve to exact stored versions.
     const refs = await resolveContributionRefs(
       content.family,
@@ -528,7 +552,7 @@ export class ContributionRegistry {
     const dup = await this.findDuplicate(contentHash, operatorId);
     if (dup) return bad(dup);
 
-    return { ok: true, value: { content, bytes, contentHash } };
+    return { ok: true, value: { content, bytes, contentHash, preview } };
   }
 
   /** R2 first: immutable, content-addressed, idempotent. */
@@ -607,6 +631,7 @@ export class ContributionRegistry {
   }
 
   private buildStatements(p: {
+    preview: PublicPreview | null;
     id: string;
     version: number;
     createdAt: string;
@@ -647,6 +672,18 @@ export class ContributionRegistry {
         createdAt,
       ),
     ];
+    if (p.preview) {
+      s.push(
+        q(
+          "INSERT INTO version_public_previews (contribution_id, version, environment, summary, created_at) VALUES (?, ?, ?, ?, ?)",
+          id,
+          version,
+          p.preview.environment,
+          p.preview.summary,
+          createdAt,
+        ),
+      );
+    }
     content.evidence.forEach((e, i) =>
       s.push(
         q(

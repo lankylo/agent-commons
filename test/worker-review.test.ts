@@ -345,6 +345,23 @@ describe("remote review: queue, inspect and decisions", () => {
     expect((await review("queue", { limit: 50 })).status).toBe(200);
   });
 
+  it("lets the reviewer read the proposed public copy apart from the untrusted payload", async () => {
+    const preview = {
+      environment: "Test VM",
+      summary: "Startup stops with an error on the first cold boot.",
+    };
+    const result = await registry.createContribution(
+      author,
+      { ...HTTPBIN_KNOWLEDGE_SEED, title: "Inspect preview fixture" },
+      preview,
+    );
+    if (!result.ok) throw new Error(result.error.code);
+    const r = await review("inspect", { contributionId: result.contribution.id, version: 1 });
+    expect(r.body.state).toBe("pending");
+    expect(r.body.untrusted.publicPreview).toEqual(preview);
+    expect(JSON.stringify(r.body.untrusted.contribution)).not.toContain(preview.summary);
+  });
+
   it("inspects an exact version with content wrapped as untrusted data", async () => {
     for (const family of ["knowledge", "execution"] as const) {
       const c = await create(family);
