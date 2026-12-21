@@ -13,6 +13,7 @@
  * the owner is always announced. Messages carry public IDs, titles, amounts and wallet addresses
  * only: never credentials, content or feedback text.
  */
+import { discoverySummary } from "../registry/discovery-usage";
 import { formatUsdc } from "../enrollment/spending";
 import type { ReconciliationReport } from "../payments/reconcile";
 import { clip, MAX_MESSAGE_CHARS, telegramOf, type NotifyEnv } from "./telegram";
@@ -303,6 +304,17 @@ export async function dailyDigest(
     `Refunds ${of("refund").n}, reversals ${of("reversal").n}`,
     `New operators ${newOperators}, new contribution versions ${newVersions}`,
   ];
+  // A reporting failure must never suppress financial or reconciliation alerts.
+  const discovery = await discoverySummary(db, day).catch(() => null);
+  const signals = discovery
+    ? [
+        `Public searches ${discovery.publicSearches.total} (MCP ${discovery.publicSearches.mcp}, empty ${discovery.publicSearches.zeroResults})`,
+        `MCP initializations ${discovery.mcp.publicInitializations + discovery.mcp.enrolledInitializations}, successful tool calls ${discovery.mcp.successfulTools}`,
+        `x402 quotes by record ${discovery.quotes.record}, sample probes ${discovery.quotes.sample}`,
+        `Buyers ${discovery.buyers}, repeat buyers ${discovery.repeatBuyers}`,
+        `Catalog search referrals ${discovery.catalog.searchReferrals}, search crawlers ${discovery.catalog.searchCrawlers}`,
+      ]
+    : ["Discovery counts unavailable"];
   const waiting = [
     `Reviews ${reviews}, validations ${validations}`,
     `Payouts to send ${Number(toSend?.n ?? 0)} (${usdc(toSend?.total ?? 0)})`,
@@ -311,6 +323,7 @@ export async function dailyDigest(
   const parts = [
     "Agent Commons: daily summary",
     section(`Activity since ${day} (UTC)`, activity, false),
+    section("Discovery (includes bots)", signals, false),
     section("Waiting for you", waiting, false),
   ];
   if (report) {

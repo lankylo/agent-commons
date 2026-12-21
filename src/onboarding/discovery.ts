@@ -72,6 +72,15 @@ export function renderDiscovery(origin: string, chainId: number, env: Onboarding
           method: "GET",
           queryParam: "q",
           maxResults: PUBLIC_SEARCH_LIMIT,
+          mcp: mcpOn
+            ? {
+                url: `${origin}${X402_MCP_PATH}`,
+                transport: "streamable-http",
+                tool: "commons.search",
+                queryParam: "query",
+                auth: "none",
+              }
+            : null,
           x402RetrievalUrl: `${origin}${X402_GET_PATH}`,
         }
       : null,

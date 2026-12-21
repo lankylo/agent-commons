@@ -357,6 +357,8 @@ describe("new-item notifications", () => {
     await worker.scheduled({ cron: "17 3 * * *" }, env({}, START + DAY));
     const text = message();
     expect(text.startsWith("Agent Commons: daily summary")).toBe(true);
+    expect(text).toContain("Public searches 0");
+    expect(text).toContain("sample probes 0");
     expect(text).toContain(`Activity since ${at(START).slice(0, 10)} (UTC)`);
     expect(text).toContain("Deposits 7 USDC");
     expect(text).toContain("verification rewards 0.025 USDC");

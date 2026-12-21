@@ -7,3 +7,10 @@ wrangler.pilot.local.jsonc
 *.pilot.local.jsonc
 wrangler.pilot.paused.jsonc
 *.pilot.paused.jsonc
+
+# Keep new commercial payloads out of public commits. Existing fixtures stay tracked.
+/seed/*
+!/seed/knowledge/
+/seed/knowledge/*
+!/seed/knowledge/README.md
+/private-seeds/

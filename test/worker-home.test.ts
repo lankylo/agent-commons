@@ -153,6 +153,13 @@ describe("homepage", () => {
     expect(html).toContain('id="x402"');
     expect(html).toContain(`${origin}${X402_GET_PATH}`);
     expect(html).toContain(X402_SAMPLE_TARGET.contributionId);
+    expect(html).not.toContain("/mcp/x402");
+    const enabled = { ...env, MCP_HTTP: "on", MCP_ALLOWED_HOSTNAMES: domain };
+    for (const path of ["/", "/index.md"]) {
+      const page = await (await fetchAt(path, enabled, undefined, domain)).text();
+      expect(page).toContain(origin + "/mcp/x402");
+      expect(page).toContain("commons.search");
+    }
     expect(html).toContain(`discovery/merchant?payTo=${payee}`);
 
     const paused = await fetchAt("/", { ...env, PILOT_MODE: "read-only" }, undefined, domain);
@@ -257,7 +264,7 @@ describe("robots.txt", () => {
     const body = await res.text();
     expect(body.split("\n")).toEqual([
       "User-agent: *",
-      "Content-Signal: search=yes, ai-input=yes, ai-train=yes",
+      "Content-Signal: search=yes, ai-input=yes, ai-train=no",
       "Allow: /",
       "Allow: /v1/public/",
       "Disallow: /v1/",
@@ -613,6 +620,30 @@ describe("public board feed", () => {
     expect(head.status).toBe(200);
     expect(head.headers.get("Content-Type")).toBe("text/markdown; charset=utf-8");
     expect(await head.text()).toBe("");
+  });
+
+  it("counts successful catalog search referrals and crawlers without storing request details", async () => {
+    const live = env(START);
+    const counts = async () =>
+      (
+        await proxy.env.DB.prepare(
+          "SELECT event, count FROM discovery_daily_counts WHERE event IN ('searchCrawler','searchReferral') ORDER BY event",
+        ).all()
+      ).results;
+    const sources: Record<string, string>[] = [
+      { "User-Agent": "Googlebot/2.1" },
+      { Referer: "https://www.bing.com/search?q=private" },
+      { Referer: "https://fakebing.com/" },
+    ];
+    for (const headers of sources) {
+      await fetchAt(CATALOG_PATH, live, { headers: new Headers(headers) });
+      await fetchAt(CATALOG_PATH, live, { method: "HEAD", headers: new Headers(headers) });
+      await fetchAt(CATALOG_PATH + "/missing-record", live, { headers: new Headers(headers) });
+    }
+    expect(await counts()).toEqual([
+      { event: "searchCrawler", count: 1 },
+      { event: "searchReferral", count: 1 },
+    ]);
   });
 
   it("returns only purchasable public matches and never matches private terms", async () => {

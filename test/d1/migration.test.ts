@@ -158,6 +158,7 @@ describe("clean migration", () => {
         "source_checks",
         "spending_suspensions",
         "usage_daily_counts",
+        "discovery_daily_counts",
         "version_platform_state",
         "version_quality_decisions",
         "version_quality_states",

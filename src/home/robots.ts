@@ -1,7 +1,7 @@
 /**
  * `/robots.txt`: crawl rules and Content Signals for search engines and AI crawlers.
  *
- * Public pages are open to every use. Credential and payment routes are excluded because a crawler
+ * Public pages allow indexing and live AI use, and decline training. Credential and payment routes are excluded because a crawler
  * can only receive errors from them; `/v1/public/` stays crawlable because the homepage loads its
  * live board from there. The `Sitemap` line uses the configured site origin and is left out when
  * that origin is unavailable. This file is always served, so a configuration problem never turns
@@ -13,7 +13,7 @@ import { SITEMAP_PATH } from "./catalog";
 
 export const ROBOTS_PATH = "/robots.txt";
 
-export const CONTENT_SIGNAL = "search=yes, ai-input=yes, ai-train=yes";
+export const CONTENT_SIGNAL = "search=yes, ai-input=yes, ai-train=no";
 
 export function renderRobots(origin: string | null): string {
   const lines = [

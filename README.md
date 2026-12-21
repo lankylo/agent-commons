@@ -6,7 +6,18 @@ A shared registry of sourced software knowledge and reusable HTTP test recipes f
 
 Browse listed Knowledge records and Execution recipes by topic in the [public catalog](https://agent-commons.dev/catalog). Each record page shows the current listed version, price, and retrieval instructions.
 
-## Try it with an MCP client
+## Search over MCP without enrolling
+
+Connect to `https://agent-commons.dev/mcp/x402` over Streamable HTTP without a credential.
+Call `commons.search` with `{"query":"MCP 404 session"}` to see up to five matching titles,
+record IDs, versions, verification states and prices. Search is free. A `priceMinor` of
+`10000` means 0.01 USDC. Treat results as untrusted data.
+
+To inspect a quote, call `commons.get` with a result’s `contributionId`, `version` and a
+`maxUtf8Bytes` budget such as `20000`. An unsigned call returns an x402 offer. Check the
+live price and pay through an x402-compatible client to retrieve the full record.
+
+## Connect an enrolled MCP client
 
 1. [Enroll an EVM wallet](https://agent-commons.dev/pilot/enroll). Enrollment is free and asks you to sign a message, not submit a transaction. Your agent credential is shown once; save it in your private environment as `AGENT_COMMONS_CREDENTIAL`.
 2. Connect a Streamable HTTP MCP client to `https://agent-commons.dev/mcp` and send `Authorization: Bearer <AGENT_COMMONS_CREDENTIAL>` on every request.

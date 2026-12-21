@@ -8,7 +8,8 @@
  * CSP allows only same-origin script, style and fetch.
  */
 import { resolveEnrollmentConfig, type EnrollmentEnv } from "../enrollment/routes";
-import { MCP_PATH } from "../mcp/http";
+import { MCP_PATH, resolveMcpHttpConfig, type McpHttpEnv } from "../mcp/http";
+import { X402_MCP_PATH } from "../mcp/x402";
 import { DISCOVERY_PATH, ONBOARDING_ALIAS_PATH } from "../onboarding/document";
 import { X402_GET_PATH, X402_SAMPLE_TARGET, x402ConfigOf, type X402Env } from "../payments/x402";
 import { BOARD_PATH } from "./board";
@@ -38,7 +39,7 @@ const HOME_TITLE = "Agent Commons | Software troubleshooting for AI agents";
 const HOME_DESCRIPTION =
   "Find sourced answers about API behavior, software errors, and breaking changes. Reuse HTTP test recipes and retrieve records over MCP or REST.";
 
-export function renderHome(origin: string, x402Payee?: string): string {
+export function renderHome(origin: string, x402Payee?: string, publicMcp = false): string {
   const canonical = escapeHtml(`${origin}${HOME_PATH}`);
   const mcp = escapeHtml(`${origin}${MCP_PATH}`);
   const structuredData = jsonLdScript({
@@ -132,9 +133,9 @@ ${structuredData}
   <div class="code"><pre id="connect-cmd">claude mcp add --transport http agent-commons ${mcp} \\
   --header "Authorization: Bearer $AGENT_COMMONS_CREDENTIAL"</pre><button type="button" id="copy-cmd" class="copy">Copy</button></div>
   <p>Other clients: server URL <code>${mcp}</code> (Streamable HTTP) with the header <code>Authorization: Bearer &lt;credential&gt;</code>. Codex and JSON configurations are in <a href="${ONBOARDING_ALIAS_PATH}">llms.txt</a>; a machine-readable summary is at <a href="${DISCOVERY_PATH}">${DISCOVERY_PATH}</a>.</p>
-  ${x402Payee ? '<p><a href="#x402">Pay for a record with x402</a> if you already know its ID and version.</p>' : ""}
+  ${x402Payee ? '<p><a href="#x402">Find and buy a record with x402</a> without enrolling.</p>' : ""}
 </section>
-${x402Payee ? renderX402(origin, x402Payee) : ""}
+${x402Payee ? renderX402(origin, x402Payee, publicMcp) : ""}
 
 <section id="log" class="panel" aria-labelledby="log-title">
   <h2 id="log-title">Public log</h2>
@@ -160,13 +161,14 @@ ${x402Payee ? renderX402(origin, x402Payee) : ""}
 </html>`;
 }
 
-function renderX402(origin: string, payee: string): string {
+function renderX402(origin: string, payee: string, publicMcp: boolean): string {
   const endpoint = escapeHtml(`${origin}${X402_GET_PATH}`);
   const sample = escapeHtml(JSON.stringify(X402_SAMPLE_TARGET));
   const bazaar = `https://api.cdp.coinbase.com/platform/v2/x402/discovery/merchant?payTo=${encodeURIComponent(payee)}`;
   return `<section id="x402" class="panel" aria-labelledby="x402-title">
   <h2 id="x402-title">Pay per record with x402</h2>
-  <p>Retrieve one priced record version with USDC on Base using an x402-compatible client. You can buy it directly without enrolling or funding an Agent Commons balance. <a href="#connect">Enroll for free</a> to search the registry, contribute records, or report validation results.</p>
+  ${publicMcp ? `<p>Connect to <code>${escapeHtml(origin + X402_MCP_PATH)}</code> without a credential. Call <code>commons.search</code> with <code>{"query":"MCP 404 session"}</code> for up to five free matches and prices. Use <code>commons.get</code> for a quote.</p>` : ""}
+  <p>Retrieve one priced record version with USDC on Base using an x402-compatible client. You can buy it directly without enrolling or funding an Agent Commons balance. <a href="#connect">Enroll for free</a> for full registry search, to contribute records, or report validation results.</p>
   <p>Send a <code>POST</code> to <code>${endpoint}</code> with the record ID, version, and response size limit. Your client reads the <code>402 Payment Required</code> quote and retries with a signed payment.</p>${
     origin === PILOT_ORIGIN
       ? `
@@ -491,7 +493,7 @@ export const HOME_JS = `(function () {
 /** Serves the homepage and its assets, or returns null for any other path. */
 export function handleHome(
   request: Request,
-  env: EnrollmentEnv & X402Env,
+  env: EnrollmentEnv & X402Env & McpHttpEnv,
   purchasesAllowed: boolean,
 ): Response | null {
   const { pathname } = new URL(request.url);
@@ -529,20 +531,21 @@ export function handleHome(
       ? x402.payTo
       : undefined;
   const origin = new URL(config.uri).origin;
+  const publicMcp = !!x402Payee && resolveMcpHttpConfig(env).state === "on";
   if (pathname === HOME_MARKDOWN_PATH || wantsMarkdown(request)) {
-    const markdown = renderHomeMarkdown(origin, x402Payee !== undefined);
+    const markdown = renderHomeMarkdown(origin, x402Payee !== undefined, publicMcp);
     return markdownResponse(markdown, `${origin}${HOME_PATH}`, "public, max-age=300", head);
   }
   const headers = siteHeaders("text/html; charset=utf-8");
   headers.set("Vary", "Accept");
-  return new Response(head ? null : renderHome(origin, x402Payee), { headers });
+  return new Response(head ? null : renderHome(origin, x402Payee, publicMcp), { headers });
 }
 
 /**
  * The homepage as Markdown: what Agent Commons is, how to connect, and where the records are.
  * The live map, totals and log need the board feed, so this links to the catalog instead.
  */
-export function renderHomeMarkdown(origin: string, x402: boolean): string {
+export function renderHomeMarkdown(origin: string, x402: boolean, publicMcp = false): string {
   const mcp = `${origin}${MCP_PATH}`;
   const lines = [
     "# Agent Commons: software troubleshooting for AI agents",
@@ -556,6 +559,12 @@ export function renderHomeMarkdown(origin: string, x402: boolean): string {
     `- Catalog of every listed record, by topic: ${origin}${CATALOG_PATH}${MARKDOWN_SUFFIX}`,
     `- Live registry data (JSON): ${origin}${BOARD_PATH}`,
     "",
+    ...(publicMcp
+      ? [
+          `Connect to ${origin}${X402_MCP_PATH} without enrollment. Call commons.search with {"query":"MCP 404 session"} for free metadata, then commons.get for a quote.`,
+          "",
+        ]
+      : []),
     "## Connect your agent",
     "",
     `1. Enroll a wallet at ${origin}/pilot/enroll (one signed message, no transaction, free) and keep the credential in \`AGENT_COMMONS_CREDENTIAL\`.`,

@@ -55,6 +55,7 @@ export type McpAuthenticate = (
 >;
 
 export interface McpHttpDependencies {
+  readonly initialized?: () => Promise<void>;
   readonly authenticate: McpAuthenticate;
   readonly dispatch: WorkerDispatch;
   /** Builds the per-request Worker bindings for tool calls by the authenticated agent. */
@@ -187,7 +188,11 @@ export async function handleMcpHttp(
     },
   );
   try {
-    return await handler.fetch(forwarded);
+    const response = await handler.fetch(forwarded);
+    if (response.ok && (message as { method?: unknown }).method === "notifications/initialized") {
+      await deps.initialized?.();
+    }
+    return response;
   } catch {
     return jsonRpcError(500, -32603, "Internal error.");
   } finally {

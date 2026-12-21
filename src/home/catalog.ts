@@ -1,6 +1,7 @@
 import { resolveEnrollmentConfig } from "../enrollment/routes";
 import { formatUsdc } from "../enrollment/spending";
 import { ONBOARDING_ALIAS_PATH } from "../onboarding/document";
+import { catalogSource, countDiscovery } from "../registry/discovery-usage";
 import { X402_GET_PATH, type X402Env } from "../payments/x402";
 import { CONTRIBUTION_ID_PATTERN } from "../registry/references";
 import { TOPICS, readBoardSnapshot, type BoardEnv, type BoardRecord } from "./board";
@@ -372,6 +373,8 @@ export async function handleCatalog(request: Request, env: CatalogEnv): Promise<
       return Response.redirect(`${origin}${path}`, 308);
     }
 
+    const source = !sitemap && !head && catalogSource(request);
+    if (source) await countDiscovery(env, source);
     const x402On = publicSearchConfigOf(env) !== null;
     if (!sitemap && (markdownUrl || wantsMarkdown(request))) {
       const markdown = record

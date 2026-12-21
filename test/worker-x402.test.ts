@@ -21,6 +21,7 @@ import {
   type SettleResult,
   type VerifyResult,
 } from "../src/payments/x402";
+import { discoveryReport, countDiscovery } from "../src/registry/discovery-usage";
 import { renderDiscovery } from "../src/onboarding/discovery";
 import { X402_MCP_PAYMENT_REQUIRED } from "../src/mcp/x402";
 import { renderOnboarding } from "../src/onboarding/document";
@@ -367,6 +368,7 @@ describe("x402 paid retrieval", () => {
 
   it("quotes the listed sample for empty unsigned probes without verifying or settling", async () => {
     const facilitator = new FakeFacilitator();
+    const before = await discoveryReport(db, new Date(START), 1);
     expect((await buy(facilitator, {})).response.status).toBe(404);
     await record("knowledge", true, X402_SAMPLE_TARGET.contributionId);
 
@@ -380,6 +382,8 @@ describe("x402 paid retrieval", () => {
     }
     expect(facilitator.verifies).toBe(0);
     expect(facilitator.settles).toBe(0);
+    const after = await discoveryReport(db, new Date(START), 1);
+    expect(after.quotes).toEqual({ ...before.quotes, sample: before.quotes.sample + 2 });
   });
 
   it("requires an explicit complete target on signed requests and rejects partial probes", async () => {
@@ -687,7 +691,67 @@ describe("x402 over MCP", () => {
       bindings,
     );
 
-  it("offers one paid tool without a credential and returns the offer as an error result", async () => {
+  it("searches public metadata with no credential, then offers the selected record without charging", async () => {
+    const facilitator = new FakeFacilitator();
+    await record("knowledge");
+    const bindings = mcpEnv(facilitator, {
+      ENROLLMENT: "on",
+      ENROLLMENT_DOMAIN: "example.com",
+      ENROLLMENT_URI: "https://example.com/",
+      ENROLLMENT_CHAIN_ID: "1",
+    });
+    const report = () => discoveryReport(db, new Date(START), 1);
+    const before = await report();
+    const client = await connect(bindings);
+    try {
+      const { tools } = await client.listTools();
+      expect(tools.map((t) => t.name)).toEqual(["commons.search", "commons.get"]);
+      const search = async (query: string) =>
+        (await client.callTool({
+          name: "commons.search",
+          arguments: { query },
+        })) as Json;
+      const result = await search("x402word");
+      const rest = await worker.fetch(
+        new Request("https://example.com/v1/public/search?q=x402word"),
+        bindings,
+      );
+      expect(result.structuredContent).toEqual(await rest.json());
+      expect(result.structuredContent.results.length).toBeGreaterThan(0);
+      expect(result.structuredContent.results.length).toBeLessThanOrEqual(5);
+      const match = result.structuredContent.results[0];
+      expect(Object.keys(match).sort()).toEqual([
+        "contentType",
+        "contributionId",
+        "family",
+        "priceMinor",
+        "status",
+        "title",
+        "version",
+      ]);
+      expect((await search("absentsensitiveword")).structuredContent.results).toEqual([]);
+      expect((await search(" ")).isError).toBe(true);
+      expect((await paidGet(client, match.contributionId)).structuredContent.x402Version).toBe(2);
+      expect(facilitator.verifies).toBe(0);
+      const after = await report();
+      expect(after.publicSearches).toEqual({
+        total: before.publicSearches.total + 3,
+        rest: before.publicSearches.rest + 1,
+        mcp: before.publicSearches.mcp + 2,
+        zeroResults: before.publicSearches.zeroResults + 1,
+      });
+      expect(after.mcp.publicInitializations).toBe(before.mcp.publicInitializations + 1);
+      expect(after.mcp.successfulTools).toBe(before.mcp.successfulTools + 2);
+      expect(after.quotes.record).toBe(before.quotes.record + 1);
+      expect(after.topMatches[0].appearances).toBeGreaterThanOrEqual(2);
+      expect(JSON.stringify(after)).not.toContain("absentsensitiveword");
+      await expect(countDiscovery({ DB: {} as D1Database }, "publicInit")).resolves.toBeUndefined();
+    } finally {
+      await client.close();
+    }
+  });
+
+  it("keeps paid retrieval available when public search is disabled", async () => {
     const facilitator = new FakeFacilitator();
     const client = await connect(mcpEnv(facilitator));
     try {
@@ -721,6 +785,7 @@ describe("x402 over MCP", () => {
     const facilitator = new FakeFacilitator();
     const id = await record("knowledge");
     const payer = wallet();
+    const before = await discoveryReport(db, new Date(START), 1);
     const client = await connect(mcpEnv(facilitator));
     try {
       const result = await paidGet(client, id, paymentPayload(payer, KNOWLEDGE_PRICE));
@@ -756,6 +821,20 @@ describe("x402 over MCP", () => {
       expect(again._meta?.["x402/payment-response"]).toBeUndefined();
       expect(facilitator.settles).toBe(1);
 
+      const after = await discoveryReport(db, new Date(START), 1);
+      expect(after.purchases).toBe(before.purchases + 1);
+      expect(after.mcp.publicGets).toBe(before.mcp.publicGets + 2);
+      expect(after.buyers).toBe(before.buyers + 1);
+      expect(after.repeatBuyers).toBe(before.repeatBuyers);
+      const second = await paidGet(
+        client,
+        await record("knowledge"),
+        paymentPayload(payer, KNOWLEDGE_PRICE),
+      );
+      expect(second.isError).toBeFalsy();
+      expect((await discoveryReport(db, new Date(START), 1)).repeatBuyers).toBe(
+        before.repeatBuyers + 1,
+      );
       const counted = await db
         .prepare("SELECT COUNT(*) AS n FROM rate_limit_windows WHERE scope LIKE 'x402-mcp:%'")
         .first<{ n: number }>();
@@ -825,6 +904,7 @@ describe("x402 over MCP", () => {
       method: "GET",
       queryParam: "q",
       maxResults: 5,
+      mcp: { url: MCP_URL, tool: "commons.search", auth: "none" },
       x402RetrievalUrl: "https://example.com/v1/x402/get",
     });
     expect(
