@@ -2,7 +2,7 @@
  * Public board feed (`GET /v1/public/board`) for the homepage map.
  *
  * Owner decision 2026-11-22: the public homepage may show each listed record's title, family,
- * content type, topic, verification status, price and listing date, plus aggregate counts and a
+ * content type, topic, verification status, reviewed preview, price and listing date, plus aggregate counts and a
  * short activity log. Content, facts, sources and recipe steps stay behind an enrolled credential
  * and, where priced, a purchase. Pending, rejected and withdrawn versions never appear, and no
  * operator, agent or wallet identity is exposed.
@@ -18,6 +18,7 @@ import {
   type ContentFamily,
 } from "../payments/pricing";
 import { resolvePaymentsMode } from "../payments/provider";
+import type { PublicPreview } from "../registry/public-preview";
 import { TrustStore, trustKey } from "../registry/trust";
 
 export const BOARD_PATH = "/v1/public/board";
@@ -62,6 +63,8 @@ export function topicFor(title: string): Topic {
 export type BoardStatus = "verified" | "awaiting_validator" | "listed";
 
 export interface BoardRecord {
+  readonly publicPreview?: PublicPreview;
+  readonly previewUpdatedAt?: string;
   readonly contributionId: string;
   readonly version: number;
   readonly family: ContentFamily;
@@ -116,8 +119,10 @@ const RECORDS_SQL = `WITH listed AS (
       ON q.contribution_id = v.contribution_id AND q.version = v.version
      AND q.state = 'listed_unverified'
 )
-SELECT l.id, l.version, l.family, l.content_type, l.title, l.listed_at, p.tested_at
+SELECT l.id, l.version, l.family, l.content_type, l.title, l.listed_at, p.tested_at,
+       pp.environment, pp.summary AS preview_summary, pp.created_at AS preview_at
   FROM listed l
+  LEFT JOIN version_public_previews pp ON pp.contribution_id = l.id AND pp.version = l.version
   LEFT JOIN paid_platform_tested_execution p ON p.contribution_id = l.id AND p.version = l.version
  WHERE l.rn = 1
  ORDER BY l.listed_at DESC, l.id
@@ -158,6 +163,9 @@ interface RecordRow {
   title: string;
   listed_at: string;
   tested_at: string | null;
+  environment: string | null;
+  preview_summary: string | null;
+  preview_at: string | null;
 }
 
 interface ActivityRow {
@@ -205,6 +213,14 @@ export async function buildBoard(db: D1Database, env: BoardEnv, now: Date): Prom
       priceMinor: prices(family, verified, validated).amountMinor,
       rewardMinor: status === "awaiting_validator" && paid ? VERIFICATION_REWARD.totalMinor : 0,
       listedAt: row.listed_at,
+      ...(row.environment && row.preview_summary
+        ? {
+            publicPreview: { environment: row.environment, summary: row.preview_summary },
+          }
+        : {}),
+      ...(row.preview_at && row.preview_at > row.listed_at
+        ? { previewUpdatedAt: row.preview_at }
+        : {}),
       sourcesMatchedAt:
         family === "knowledge" && t?.sourceStatus === "matched" ? t.sourceCheckedAt : null,
       platformTestedAt: row.tested_at,

@@ -553,6 +553,7 @@ const previews = new Map<string, { environment: string; summary: string }>([
 
 export function previewFor(record: BoardRecord) {
   return (
+    record.publicPreview ??
     previews.get(record.title) ?? {
       environment: record.topic,
       summary:

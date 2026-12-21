@@ -7,6 +7,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { IdentityRepository } from "../src/identity/repository";
 import type { AgentId } from "../src/identity/types";
 import type { RegistryEnv } from "../src/registry/creation";
+import { QualityReviewer } from "../src/registry/quality-review";
 import { ContributionRegistry } from "../src/registry/creation";
 import { HTTPBIN_EXECUTION_SEED, HTTPBIN_KNOWLEDGE_SEED } from "../src/seed/httpbin";
 import { BOARD_PATH, topicFor, type Board } from "../src/home/board";
@@ -769,6 +770,66 @@ describe("public board feed", () => {
     }
     const xml = await (await fetchAt(SITEMAP_PATH, live)).text();
     expect(xml).toContain(`/catalog/topics/mcp</loc><lastmod>${matchedAt}</lastmod>`);
+  });
+
+  it("publishes only the current listed version’s explicit copy across catalog formats", async () => {
+    const v1 = {
+      environment: "Node.js · test",
+      summary: "Workers report a disconnected socket after an upgrade.",
+    };
+    const v2 = { ...v1, summary: "Workers fail with a new transport error during startup." };
+    const contribution = {
+      ...HTTPBIN_KNOWLEDGE_SEED,
+      title: "Node.js preview fixture",
+      summary: "Private troubleshooting instructions stay in the payload.",
+    };
+    const first = await registry.createContribution(agentId, contribution, v1);
+    if (!first.ok) throw new Error(first.error.code);
+    const id = first.contribution.id;
+    const path = "/catalog/" + id;
+    const read = async (url: string, minute: number) =>
+      (await fetchAt(url, env(START + minute * 60001))).text();
+    expect(await read(BOARD_PATH, 100)).not.toContain(v1.summary);
+    await listVersion(proxy.env, id);
+    const second = await registry.createContributionVersion(
+      agentId,
+      id,
+      1,
+      { ...contribution, title: "Node.js preview fixture v2" },
+      v2,
+    );
+    if (!second.ok) throw new Error(second.error.code);
+    for (const url of [
+      BOARD_PATH,
+      path,
+      path + ".md",
+      "/catalog/topics/nodejs",
+      "/catalog/topics/nodejs.md",
+    ]) {
+      const text = await read(url, 101);
+      expect(text).toContain(v1.summary);
+      expect(text).toContain(v1.environment);
+      expect(text).not.toContain(v2.summary);
+      expect(text).not.toContain(contribution.summary);
+    }
+    const page = await read(path, 101);
+    expect(page).toContain(`<meta name="description" content="${v1.summary}">`);
+    expect(JSON.stringify(jsonLd(page))).toContain(v1.summary);
+    await listVersion(proxy.env, id, 2);
+    expect(await read(path, 102)).toContain(v2.summary);
+    expect(await read(path, 102)).not.toContain(v1.summary);
+    const reviewer = new QualityReviewer(proxy.env, "preview-reviewer");
+    expect((await reviewer.decide(id, 2, "withdrawn", "test withdrawal")).ok).toBe(true);
+    expect(await read(path, 103)).toContain(v1.summary);
+    expect(await read(BOARD_PATH, 103)).not.toContain(v2.summary);
+    const third = await registry.createContributionVersion(agentId, id, 2, {
+      ...contribution,
+      title: "Node.js preview fixture v3",
+    });
+    if (!third.ok) throw new Error(third.error.code);
+    await listVersion(proxy.env, id, 3);
+    expect(await read(path, 104)).not.toContain(v1.summary);
+    expect(await read(path, 104)).toContain("Retrieve a reviewed software reference");
   });
 
   it("returns no more than five matches and ranks stronger title matches first", async () => {

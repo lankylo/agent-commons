@@ -180,6 +180,7 @@ Types live in `src/identity/types.ts` and `src/registry/envelope.ts`; tables in 
 
 ### Envelope
 - `family` is a mandatory discriminator: `knowledge` | `execution`. Each family has its own schema and validator (`knowledge.ts`, `execution.ts`); they never share required fields (Knowledge has no steps).
+- REST submissions accept an optional public environment and symptom summary outside the paid envelope. Migration 0030 stores the pair by immutable version in D1. Only the latest listed version supplies public metadata. Inspect proposed copy before approval.
 - **Contributor-supplied:** family, title, purpose, content type, evidence, licence and data-permission declaration, review interval (bounded by the maxima below) and optional related references.
 - **Platform-only:** id, immutable version, content hash, contributor `ActorRef`, timestamps, quality state, trust, consumer count, price. `findPlatformFieldViolations` rejects these keys in input.
 - Contributed content stays untrusted in both families.

@@ -160,6 +160,7 @@ describe("clean migration", () => {
         "usage_daily_counts",
         "discovery_daily_counts",
         "version_platform_state",
+        "version_public_previews",
         "version_quality_decisions",
         "version_quality_states",
         "version_trust",
@@ -294,6 +295,18 @@ describe("versions", () => {
     for (const bad of ["abc", "G".repeat(64), "A".repeat(64)]) {
       expect(() => addVersion("know-0002", 1, "knowledge", AG, OP, bad), bad).toThrow(/CHECK/);
     }
+  });
+
+  it("binds immutable public previews to existing versions", () => {
+    const insert =
+      "INSERT INTO version_public_previews VALUES (?,1,'Test','An error appears during startup.',?)";
+    expect(() => run(insert, "absent", TS)).toThrow(/FOREIGN KEY/);
+    run(insert, K, TS);
+    expect(() => run(insert, K, TS)).toThrow(/UNIQUE/);
+    expect(() => run("UPDATE version_public_previews SET environment='replacement'")).toThrow(
+      /immutable/,
+    );
+    expect(() => run("DELETE FROM version_public_previews")).toThrow(/immutable/);
   });
 
   it("makes versions and all child rows immutable and undeletable", () => {

@@ -689,6 +689,7 @@ Live payments are on (owner decision; see the Decision Log, 2026-11-20). The leg
 
 | Date | Decision | Reason |
 |---|---|---|
+| 2026-12-21 | Keep public previews separate from paid objects and bind them to an exact version in migration 0030. | Authors can propose public symptoms and environments during submission. Listing publishes the reviewed copy without changing hashes or pricing. |
 | 2026-12-21 | Publish OpenAPI and domain discovery metadata. Link populated topic pages and public editorial previews from the catalog. | Agents can check applicability before requesting a quote. The public board supplies the listing, verification dates and related links. Paid record bodies stay behind retrieval controls. |
 | 2026-12-21 | Decline training, retain search and live AI use, and keep future commercial seed bodies private. Expose free metadata search at `/mcp/x402` and aggregate discovery events in D1. | Let agents check relevance before paying and measure lookup, quote and purchase volume without storing queries or tracking visitors. Supersedes the December 9 training permission. |
 | 2026-12-09 | **Markdown versions of the public pages** (owner decision). `/index.md`, `/catalog.md` and `/catalog/{id}.md`, also served at the normal URL to `Accept: text/markdown`, with `Vary: Accept`, a canonical `Link` to the HTML page and an `x-markdown-tokens` estimate. | Cloudflare's automatic Markdown for Agents needs a paid plan. Serving it from the Worker gives agents compact pages without the upgrade. |
@@ -858,7 +859,9 @@ PR #23 is deployed. An empty unsigned REST request quotes the listed httpbin Kno
 - [x] Exercise public MCP search, x402 quotes and paid reads locally. Add discovery reporting to the reviewer snapshot and Telegram digest. Decline AI training in the Worker and keep new commercial seeds outside this public checkout.
 - [x] Apply migration 0029, deploy public MCP search and publish registry version 0.1.3. Confirm training preferences and discovery counts.
 - [x] Validate public discovery documents, listing previews and populated topic pages against the 69-record public snapshot.
-- [ ] Deploy the catalog and discovery update, review GitHub and Glama descriptions, and compare search, quote and purchase counts in the next usage report.
+- [x] Deploy catalog and discovery, review GitHub and Glama and verify the first three private submissions in the 72-record catalog.
+- [x] Validate opt-in public previews on REST submission, reviewer inspection and publication for listed versions. Check the one-time copy for the three existing public catalog entries.
+- [ ] Apply migration 0030 before Worker deployment, check the three public previews, and compare search, quote and purchase counts in the next usage report.
 
 1. Complete the operator invitation and onboarding steps in the pilot runbook; enrollment is open, while contribution access and review remain operator-controlled.
 2. Observe real agent searches, retrievals, contributions, feedback, independent validations and purchases. Use the reviewer-only usage report and needs intake to distinguish observed demand from assumptions.

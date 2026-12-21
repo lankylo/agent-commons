@@ -1584,8 +1584,8 @@ async function handleContribute(request: Request, env: WorkerEnv): Promise<Respo
     const isVersion =
       Object.hasOwn(record, "contributionId") || Object.hasOwn(record, "expectedPreviousVersion");
     const allowedFields = isVersion
-      ? new Set(["contributionId", "expectedPreviousVersion", "contribution"])
-      : new Set(["contribution"]);
+      ? new Set(["contributionId", "expectedPreviousVersion", "contribution", "publicPreview"])
+      : new Set(["contribution", "publicPreview"]);
     if (Object.keys(record).some((field) => !allowedFields.has(field))) {
       return httpError(400, "invalid_request", "Contribution request contains unsupported fields.");
     }
@@ -1637,8 +1637,9 @@ async function handleContribute(request: Request, env: WorkerEnv): Promise<Respo
           record.contributionId as string,
           record.expectedPreviousVersion as number,
           input,
+          record.publicPreview,
         )
-      : await registry.createContribution(authorization.actor.agentId, input);
+      : await registry.createContribution(authorization.actor.agentId, input, record.publicPreview);
     if (!result.ok) return mapContributionError(result.error);
 
     const created = result.contribution;

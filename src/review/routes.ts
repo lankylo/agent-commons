@@ -299,6 +299,12 @@ async function inspect(
   }
   const result = await reviewer.inspect(t.id, t.version);
   if (!result.ok) return fail(STATUS[result.error.code], result.error.code, result.error.message);
+  const publicPreview = await db
+    .prepare(
+      "SELECT environment, summary FROM version_public_previews WHERE contribution_id = ? AND version = ?",
+    )
+    .bind(t.id, t.version)
+    .first();
   return reply(200, {
     schemaVersion: "review-inspect/v1",
     contributionId: t.id,
@@ -307,7 +313,7 @@ async function inspect(
     stateUpdatedAt: result.stateUpdatedAt,
     decisions: result.decisions,
     ...(await trace(db, now, t.id, t.version)),
-    untrusted: { notice: UNTRUSTED_NOTICE, contribution: result.contribution },
+    untrusted: { notice: UNTRUSTED_NOTICE, contribution: result.contribution, publicPreview },
   });
 }
 
