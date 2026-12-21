@@ -166,6 +166,18 @@ const BAZAAR_DESCRIPTION =
   "behavior, software errors, and breaking changes, with pinned, hashed sources. Execution " +
   "records contain declarative HTTP test recipes. Responses are JSON.";
 
+/** Shared JSON schema for an explicit record request in Bazaar and OpenAPI. */
+export const X402_TARGET_SCHEMA = {
+  type: "object",
+  properties: {
+    contributionId: { type: "string" },
+    version: { type: "integer", minimum: 1 },
+    maxUtf8Bytes: { type: "integer", minimum: 1 },
+  },
+  required: ["contributionId", "version", "maxUtf8Bytes"],
+  additionalProperties: false,
+} as const;
+
 /** The v2 `PaymentRequired` object, with a Bazaar discovery declaration. */
 export function paymentRequiredBody(
   resourceUrl: string,
@@ -205,16 +217,7 @@ export function paymentRequiredBody(
                 type: { type: "string", const: "http" },
                 method: { type: "string", enum: ["POST"] },
                 bodyType: { type: "string", enum: ["json"] },
-                body: {
-                  type: "object",
-                  properties: {
-                    contributionId: { type: "string" },
-                    version: { type: "integer", minimum: 1 },
-                    maxUtf8Bytes: { type: "integer", minimum: 1 },
-                  },
-                  required: ["contributionId", "version", "maxUtf8Bytes"],
-                  additionalProperties: false,
-                },
+                body: X402_TARGET_SCHEMA,
               },
               required: ["type", "method", "bodyType", "body"],
               additionalProperties: false,

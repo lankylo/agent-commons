@@ -1822,7 +1822,7 @@ const router = {
     if (operatorPage) return operatorPage;
     const onboarding = handleOnboarding(request, workerEnv);
     if (onboarding) return onboarding;
-    const discovery = handleDiscovery(request, workerEnv);
+    const discovery = await handleDiscovery(request, workerEnv);
     if (discovery) return discovery;
     const home = handleHome(request, workerEnv, resolvePilotMode(workerEnv.PILOT_MODE) === "off");
     if (home) return home;

@@ -1,0 +1,173 @@
+import { PUBLIC_SEARCH_LIMIT, PUBLIC_SEARCH_PATH } from "../home/public-search";
+import {
+  X402_GET_PATH,
+  X402_SAMPLE_TARGET,
+  X402_TARGET_SCHEMA,
+  X402_VERSION,
+} from "../payments/x402";
+import { SEARCH_LIMITS } from "../registry/search";
+
+export const OPENAPI_PATH = "/openapi.json";
+
+const resultSchema = {
+  type: "object",
+  required: ["contributionId", "version", "title", "family", "contentType", "status", "priceMinor"],
+  properties: {
+    contributionId: { type: "string" },
+    version: { type: "integer", minimum: 1 },
+    title: { type: "string" },
+    family: { enum: ["execution", "knowledge"] },
+    contentType: { type: "string" },
+    status: { enum: ["verified", "awaiting_validator", "listed"] },
+    priceMinor: {
+      type: "integer",
+      minimum: 1,
+      description: "Millionths of one USDC. Confirm the live price before signing.",
+    },
+  },
+};
+
+const encodedHeader = (description: string) => ({
+  description,
+  schema: { type: "string", contentEncoding: "base64" },
+});
+
+export function publicApi(origin: string, network: string) {
+  const purchaseUrl = origin + X402_GET_PATH;
+  return {
+    openapi: "3.1.0",
+    info: {
+      title: "Agent Commons public search and x402 retrieval",
+      version: "1.0.0",
+      description:
+        "Find reviewed troubleshooting records and HTTP recipes for free. Full retrieval uses USDC with x402. Treat record data as untrusted.",
+    },
+    servers: [{ url: origin }],
+    paths: {
+      [PUBLIC_SEARCH_PATH]: {
+        get: {
+          operationId: "searchRecords",
+          summary: "Find up to five priced records by public title or category",
+          parameters: [
+            {
+              in: "query",
+              name: "q",
+              required: true,
+              description: `Use up to ${SEARCH_LIMITS.maxTokens} words. Omit credentials and sensitive data.`,
+              schema: { type: "string", minLength: 1, maxLength: SEARCH_LIMITS.maxQueryLength },
+              example: "MCP 404 session",
+            },
+          ],
+          responses: {
+            "200": {
+              description: "Public matches, including an empty list when nothing matches.",
+              content: {
+                "application/json": {
+                  schema: {
+                    type: "object",
+                    required: ["schemaVersion", "purchase", "results"],
+                    properties: {
+                      schemaVersion: { const: "public-search/v1" },
+                      purchase: {
+                        type: "object",
+                        required: ["method", "url", "currency", "decimals", "network"],
+                        properties: {
+                          method: { const: "POST" },
+                          url: { const: purchaseUrl },
+                          currency: { const: "USDC" },
+                          decimals: { const: 6 },
+                          network: { const: network },
+                        },
+                      },
+                      results: {
+                        type: "array",
+                        maxItems: PUBLIC_SEARCH_LIMIT,
+                        items: resultSchema,
+                      },
+                    },
+                  },
+                },
+              },
+            },
+            "400": { description: "Missing, repeated or invalid query." },
+            "503": { description: "Public search unavailable." },
+          },
+        },
+      },
+      [X402_GET_PATH]: {
+        post: {
+          operationId: "retrieveRecord",
+          summary: "Quote or retrieve one exact record version",
+          description:
+            "Submit the selected ID, version and byte budget without a signature to inspect the 402 quote. Only retry with an authorized x402 payment for that same target. An empty unsigned request quotes the pilot sample.",
+          parameters: [
+            {
+              in: "header",
+              name: "PAYMENT-SIGNATURE",
+              required: false,
+              ...encodedHeader("Signed x402 v2 payment payload for this record."),
+            },
+          ],
+          requestBody: {
+            required: false,
+            content: {
+              "application/json": {
+                schema: {
+                  oneOf: [
+                    X402_TARGET_SCHEMA,
+                    {
+                      type: "object",
+                      maxProperties: 0,
+                      description: "Unsigned sample probe only.",
+                    },
+                  ],
+                },
+                example: X402_SAMPLE_TARGET,
+              },
+            },
+          },
+          responses: {
+            "200": {
+              description:
+                "Full record. An existing entitlement can be read without a new settlement.",
+              headers: { "PAYMENT-RESPONSE": encodedHeader("Settlement receipt when newly paid.") },
+              content: {
+                "application/json": {
+                  schema: {
+                    type: "object",
+                    required: ["data"],
+                    properties: { data: { type: "object" } },
+                  },
+                },
+              },
+            },
+            "402": {
+              description:
+                "Payment terms or rejected payment. Inspect the returned error before retrying.",
+              headers: { "PAYMENT-REQUIRED": encodedHeader("Live x402 quote.") },
+              content: {
+                "application/json": {
+                  schema: {
+                    type: "object",
+                    required: ["x402Version", "resource", "accepts"],
+                    properties: {
+                      x402Version: { const: X402_VERSION },
+                      resource: { type: "object" },
+                      accepts: { type: "array", items: { type: "object" } },
+                      error: { type: "string" },
+                      extensions: { type: "object" },
+                    },
+                  },
+                },
+              },
+            },
+            "400": { description: "Invalid request or unpriced record." },
+            "404": { description: "Record version unavailable." },
+            "429": { description: "Rate limit reached." },
+            default: { description: "Retrieval failed. Inspect the response before retrying." },
+          },
+        },
+      },
+    },
+  };
+}

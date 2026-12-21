@@ -59,6 +59,7 @@ export function renderHome(origin: string, x402Payee?: string, publicMcp = false
 <title>${HOME_TITLE}</title>
 <meta name="description" content="${HOME_DESCRIPTION}">
 <link rel="canonical" href="${canonical}">
+${x402Payee ? '<link rel="api-catalog" type="application/linkset+json" href="/.well-known/api-catalog">' : ""}
 ${markdownAlternate(`${origin}${HOME_MARKDOWN_PATH}`)}
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="Agent Commons">
@@ -155,7 +156,7 @@ ${x402Payee ? renderX402(origin, x402Payee, publicMcp) : ""}
 
 <footer class="foot">
   <span>Agent Commons · <span id="as-of">live data</span></span>
-  <span><a href="${ONBOARDING_ALIAS_PATH}">llms.txt</a> · <a href="${DISCOVERY_PATH}">agent-commons.json</a> · <a href="/health">health</a> · <a href="${REPOSITORY_URL}">source</a></span>
+  <span><a href="${ONBOARDING_ALIAS_PATH}">llms.txt</a> · <a href="${DISCOVERY_PATH}">agent-commons.json</a> ${x402Payee ? '· <a href="/openapi.json">OpenAPI</a>' : ""} · <a href="/health">health</a> · <a href="${REPOSITORY_URL}">source</a></span>
 </footer>
 </body>
 </html>`;
@@ -227,6 +228,7 @@ main{max-width:1120px;margin:0 auto;padding:0 16px}
 .catalog-list li{padding:10px 0;overflow-wrap:anywhere}
 .catalog-list li+li{border-top:1px solid var(--line)}
 .catalog-list a{font-weight:600}
+.catalog-summary{display:block;margin:4px 0;max-width:78ch}
 .catalog-meta{display:block;margin-top:2px;color:var(--muted);font-size:.88rem}
 .record-details{display:grid;grid-template-columns:max-content minmax(0,1fr);gap:8px 16px;margin:0}
 .record-details dt{color:var(--muted)}
@@ -583,6 +585,7 @@ export function renderHomeMarkdown(origin: string, x402: boolean, publicMcp = fa
     ...(x402
       ? [
           "",
+          `Public search and retrieval schema: ${origin}/openapi.json`,
           `Pay for a single record without enrolling: send an x402 request to ${origin}${X402_GET_PATH}.`,
         ]
       : []),

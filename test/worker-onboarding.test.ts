@@ -167,6 +167,112 @@ describe("machine-readable discovery", () => {
   });
 });
 
+describe("public discovery documents", () => {
+  const live = {
+    ...ENROLL,
+    ...MCP,
+    PAYMENTS: "live",
+    DEPOSITS: "base",
+    DEPOSIT_ADDRESS: "0x" + "ab".repeat(20),
+    X402: "on",
+    X402_FACILITATOR: {},
+    CDP_API_KEY_SECRET: "private-marker",
+    REVIEWER_TOKEN,
+  };
+  const paid = [
+    "/openapi.json",
+    "/.well-known/api-catalog",
+    "/.well-known/x402",
+    "/.well-known/x402.json",
+  ];
+  const mcp = ["/.well-known/mcp.json", "/.well-known/ai-catalog.json"];
+  it.each([...paid, ...mcp])("validates and caches public metadata at %s", async (path) => {
+    expect((await fetchAt(path, {})).status).toBe(404);
+    expect((await fetchAt(path, ENROLL)).status).toBe(404);
+    expect(
+      (await fetchAt(path, { ...live, ENROLLMENT_URI: "https://wrong.example/" })).status,
+    ).toBe(503);
+    const res = await fetchAt(path, live, undefined, "alias.example");
+    expect(res.status).toBe(200);
+    const body = await res.text();
+    expect(body).toContain(ORIGIN);
+    expect(body).not.toMatch(/private-marker|alias\.example|Reviewer-Token|v1\/review/);
+    const tag = res.headers.get("etag");
+    expect(tag).toBeTruthy();
+    const head = await fetchAt(path, live, { method: "HEAD" });
+    expect(head.headers.get("etag")).toBe(tag);
+    expect(await head.text()).toBe("");
+    expect((await fetchAt(path, live, { headers: { "If-None-Match": `W/${tag}` } })).status).toBe(
+      304,
+    );
+    expect(
+      (await fetchAt(path, live, { method: "OPTIONS" })).headers.get("Access-Control-Allow-Origin"),
+    ).toBe("*");
+    expect((await post(path, live)).status).toBe(404);
+  });
+  it("advertises both MCP remotes with distinct authentication", async () => {
+    const ai = await fetchAt(mcp[1]!, live);
+    expect(ai.headers.get("Content-Type")).toBe("application/ai-catalog+json");
+    expect(await ai.json()).toMatchObject({
+      entries: [{ url: ORIGIN + mcp[0], type: "application/mcp-server-card+json" }],
+    });
+    const card = await fetchAt(mcp[0]!, live);
+    expect(card.headers.get("Content-Type")).toBe("application/mcp-server-card+json");
+    expect(await card.json()).toMatchObject({
+      remotes: [
+        { url: ORIGIN + "/mcp/x402" },
+        { url: ORIGIN + "/mcp", headers: [{ isSecret: true, isRequired: true }] },
+      ],
+    });
+    const paused = { ...live, PILOT_MODE: "read-only" };
+    for (const path of paid) expect((await fetchAt(path, paused)).status).toBe(404);
+    const limited = await (await fetchAt(mcp[0]!, paused)).text();
+    expect(limited).toContain(ORIGIN + "/mcp");
+    expect(limited).not.toContain("/mcp/x402");
+  });
+  it("links an explicit record request and a free search to the live quote", async () => {
+    const api = await fetchAt("/.well-known/api-catalog", live);
+    expect(api.headers.get("Content-Type")).toBe("application/linkset+json");
+    expect(await api.json()).toMatchObject({
+      linkset: [{ "service-desc": [{ href: ORIGIN + "/openapi.json" }] }],
+    });
+    const spec = await (await fetchAt("/openapi.json", live)).json();
+    expect(spec).toMatchObject({
+      openapi: "3.1.0",
+      servers: [{ url: ORIGIN }],
+      paths: {
+        "/v1/public/search": { get: { parameters: [{ name: "q", required: true }] } },
+        "/v1/x402/get": {
+          post: {
+            parameters: [{ name: "PAYMENT-SIGNATURE", required: false }],
+            responses: {
+              402: { headers: { "PAYMENT-REQUIRED": expect.any(Object) } },
+              200: { headers: { "PAYMENT-RESPONSE": expect.any(Object) } },
+            },
+          },
+        },
+      },
+    });
+    const doc = await (await fetchAt("/.well-known/x402", live)).json();
+    expect(doc).toEqual(await (await fetchAt("/.well-known/x402.json", live)).json());
+    expect(doc).toMatchObject({
+      resources: [
+        {
+          method: "POST",
+          resource: ORIGIN + "/v1/x402/get",
+          network: "eip155:8453",
+          inputSchema: { required: ["contributionId", "version", "maxUtf8Bytes"] },
+        },
+      ],
+    });
+    const restOnly = { ...live, MCP_HTTP: "off" };
+    expect((await fetchAt("/.well-known/mcp.json", restOnly)).status).toBe(404);
+    expect(await (await fetchAt("/.well-known/x402", restOnly)).json()).toMatchObject({
+      mcp: null,
+    });
+  });
+});
+
 describe("unauthenticated agent requests point to onboarding", () => {
   it("adds the pointer to REST and MCP 401s while enrollment is on", async () => {
     const env = { ...ENROLL, ...MCP, DB };
