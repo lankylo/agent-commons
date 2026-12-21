@@ -241,10 +241,20 @@ describe("public discovery documents", () => {
       openapi: "3.1.0",
       servers: [{ url: ORIGIN }],
       paths: {
-        "/v1/public/search": { get: { parameters: [{ name: "q", required: true }] } },
+        "/v1/public/search": {
+          get: {
+            parameters: [
+              { name: "q", required: true },
+              { name: "source", required: false, schema: { enum: ["skill"] } },
+            ],
+          },
+        },
         "/v1/x402/get": {
           post: {
-            parameters: [{ name: "PAYMENT-SIGNATURE", required: false }],
+            parameters: [
+              { name: "X-Agent-Commons-Source", required: false, schema: { enum: ["skill"] } },
+              { name: "PAYMENT-SIGNATURE", required: false },
+            ],
             responses: {
               402: { headers: { "PAYMENT-REQUIRED": expect.any(Object) } },
               200: { headers: { "PAYMENT-RESPONSE": expect.any(Object) } },

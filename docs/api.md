@@ -1427,6 +1427,18 @@ those documents. The x402 aliases are local conventions. Bazaar discovery contin
 the x402 response extension. Server Card discovery follows [MCP SEP-2127](https://modelcontextprotocol.io/seps/2127-mcp-server-cards).
 The [API catalog format](https://www.rfc-editor.org/rfc/rfc9727) uses link relations for the service description and documentation.
 
+### Skill discovery and attribution
+
+When public search and enrollment are available, `GET /skill` serves the [troubleshooting skill](troubleshooting-skill.md) installation page. Request Markdown via `Accept: text/markdown` or `/skill.md`. Both `/.well-known/skills/index.json` and `/.well-known/agent-skills/index.json` list the files under their respective `{name}/` directories. The Worker bundles a fixed set of files for agent-commons.dev. These GET/HEAD resources use the configured canonical site origin.
+
+Migration 0031 adds only UTC day, event and count. The reviewer usage report includes `discovery.skill` for the same 30 days. These are best-effort request totals. Downloads count successful GETs of the skill instructions on this Worker, including crawlers and checks. GitHub and ClawHub downloads are invisible to the Worker.
+
+- `searches` counts successful public searches, including empty results. `previews` counts successful individual record Markdown GETs. REST clients can add `?source=skill` or `&source=skill` to these URLs.
+- `quotes` counts unsigned quotes for an explicit record. `purchases` counts new recorded x402 settlements, excluding replay and existing access. REST clients can send `X-Agent-Commons-Source: skill` on each POST. Leave the payment body and resource URL unchanged.
+- Public MCP clients can pass the optional argument `"source":"skill"` on each `commons.search` or `commons.get` call. The server removes it before processing the purchase.
+
+Markers are optional, self-reported and confer no permissions. They can be missing or spoofed. These events overlap with overall counts and cannot establish installations, unique users, or conversions from a particular search. Skill counters store no queries, IP addresses, credentials, wallet addresses or record IDs. The normal payment ledger still applies.
+
 ### Homepage and public board
 
 `GET /` serves the public homepage (with `/home.css` and `/home.js`): a map of listed records

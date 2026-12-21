@@ -27,6 +27,12 @@ const resultSchema = {
   },
 };
 
+const skillSource = {
+  required: false,
+  description: "Optional aggregate attribution for the troubleshooting skill.",
+  schema: { type: "string", enum: ["skill"] },
+};
+
 const encodedHeader = (description: string) => ({
   description,
   schema: { type: "string", contentEncoding: "base64" },
@@ -57,6 +63,7 @@ export function publicApi(origin: string, network: string) {
               schema: { type: "string", minLength: 1, maxLength: SEARCH_LIMITS.maxQueryLength },
               example: "MCP 404 session",
             },
+            { ...skillSource, in: "query", name: "source" },
           ],
           responses: {
             "200": {
@@ -101,6 +108,7 @@ export function publicApi(origin: string, network: string) {
           description:
             "Submit the selected ID, version and byte budget without a signature to inspect the 402 quote. Only retry with an authorized x402 payment for that same target. An empty unsigned request quotes the pilot sample.",
           parameters: [
+            { ...skillSource, in: "header", name: "X-Agent-Commons-Source" },
             {
               in: "header",
               name: "PAYMENT-SIGNATURE",

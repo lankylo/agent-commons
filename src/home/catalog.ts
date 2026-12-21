@@ -1,7 +1,12 @@
 import { resolveEnrollmentConfig } from "../enrollment/routes";
 import { formatUsdc } from "../enrollment/spending";
 import { ONBOARDING_ALIAS_PATH } from "../onboarding/document";
-import { catalogSource, countDiscovery } from "../registry/discovery-usage";
+import {
+  catalogSource,
+  countDiscovery,
+  countSkill,
+  skillSource,
+} from "../registry/discovery-usage";
 import { X402_GET_PATH, type X402Env } from "../payments/x402";
 import { CONTRIBUTION_ID_PATTERN } from "../registry/references";
 import { TOPICS, readBoardSnapshot, type BoardEnv, type BoardRecord, type Topic } from "./board";
@@ -190,7 +195,7 @@ function recordArticle(origin: string, record: BoardRecord, description: string)
   };
 }
 
-function renderPage(
+export function renderPage(
   origin: string,
   path: string,
   title: string,
@@ -460,7 +465,7 @@ interface SitemapEntry {
 }
 
 /** Only dates the board records are emitted, so the homepage has no lastmod. */
-function renderSitemap(origin: string, records: readonly BoardRecord[]): string {
+function renderSitemap(origin: string, records: readonly BoardRecord[], skill: boolean): string {
   const recordEntries = records.map((record) => ({
     path: recordPath(record),
     lastmod: recordModifiedAt(record),
@@ -471,6 +476,7 @@ function renderSitemap(origin: string, records: readonly BoardRecord[]): string 
   );
   const entries: SitemapEntry[] = [
     { path: HOME_PATH, lastmod: null },
+    ...(skill ? [{ path: "/skill", lastmod: null }] : []),
     { path: CATALOG_PATH, lastmod: newest },
     ...catalogTopics(records).map((group) => ({
       path: topicPath(group.topic),
@@ -490,7 +496,7 @@ ${entries.map(url).join("\n")}
 
 /** The catalog and sitemap expose only the latest listed metadata from the public board. */
 export async function handleCatalog(request: Request, env: CatalogEnv): Promise<Response | null> {
-  const { pathname } = new URL(request.url);
+  const { pathname, searchParams } = new URL(request.url);
   const sitemap = pathname === SITEMAP_PATH;
   // `/catalog.md` and `/catalog/{id}.md` are the Markdown versions of the HTML pages.
   const markdownUrl = !sitemap && pathname.endsWith(MARKDOWN_SUFFIX);
@@ -530,6 +536,7 @@ export async function handleCatalog(request: Request, env: CatalogEnv): Promise<
     const related = record ? relatedRecords(record, records) : [];
     const x402On = publicSearchConfigOf(env) !== null;
     if (!sitemap && (markdownUrl || wantsMarkdown(request))) {
+      if (!head && record && skillSource(searchParams)) await countSkill(env, "previews");
       const markdown = record
         ? renderRecordMarkdown(origin, record, x402On, related)
         : renderCatalogMarkdown(origin, records, topic);
@@ -542,7 +549,7 @@ export async function handleCatalog(request: Request, env: CatalogEnv): Promise<
     );
     if (!sitemap) headers.set("Vary", "Accept");
     if (head) return new Response(null, { headers });
-    if (sitemap) return new Response(renderSitemap(origin, board.records), { headers });
+    if (sitemap) return new Response(renderSitemap(origin, board.records, x402On), { headers });
     const html = record
       ? renderRecord(origin, record, x402On, related)
       : renderCatalog(origin, records, topic);

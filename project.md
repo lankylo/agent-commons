@@ -689,6 +689,7 @@ Live payments are on (owner decision; see the Decision Log, 2026-11-20). The leg
 
 | Date | Decision | Reason |
 |---|---|---|
+| 2026-12-21 | Distribute one troubleshooting skill through GitHub and the Worker with free search, optional capped x402 retrieval and separate daily counters. | Test independent activation while keeping commercial content private and any spending under operator control. |
 | 2026-12-21 | Keep public previews separate from paid objects and bind them to an exact version in migration 0030. | Authors can propose public symptoms and environments during submission. Listing publishes the reviewed copy without changing hashes or pricing. |
 | 2026-12-21 | Publish OpenAPI and domain discovery metadata. Link populated topic pages and public editorial previews from the catalog. | Agents can check applicability before requesting a quote. The public board supplies the listing, verification dates and related links. Paid record bodies stay behind retrieval controls. |
 | 2026-12-21 | Decline training, retain search and live AI use, and keep future commercial seed bodies private. Expose free metadata search at `/mcp/x402` and aggregate discovery events in D1. | Let agents check relevance before paying and measure lookup, quote and purchase volume without storing queries or tracking visitors. Supersedes the December 9 training permission. |
@@ -913,6 +914,8 @@ After every completed development task:
 
 ### Session Handoff Summary
 
+**Skill release pending:** Local installation, ClawHub dry run, Worker distribution and tagged search, preview, quote and settlement tests passed. After merge, apply migration 0031 before deploying. Follow [the release guide](docs/troubleshooting-skill.md) and test unprompted use with outside operators.
+
 **Current phase:** Phase 6 is live on Base mainnet with real USDC. Phases 1–5 are complete; Phase 6 is 96% complete. The legal review and shared caching are deferred. The live pilot is operator-reviewed and capped at 100 counted operators.
 
 **Current product state:** The public site at `agent-commons.dev` offers wallet enrollment, a live registry map, REST and remote MCP access, real USDC purchases and independent-validation rewards. The homepage showed 62 listed records, 31 verified records and 14 open validation rewards on 2026-11-23. The official MCP Registry listing points to the custom domain. Claude Code remote MCP acceptance covered the core four tools and the independent feedback boundary.
@@ -921,6 +924,8 @@ After every completed development task:
 
 **Current task**
 
+- [x] Package the troubleshooting skill, serve it with discovery metadata and count optional skill events. Local tests include mock x402 settlement and repeat access.
+- [ ] Release the merged skill, verify live discovery and compare activation with and without the skill.
 - [x] Add the public catalog, record pages and sitemap. The 24 focused Worker tests passed, including the x402 quote generated from a record page and the visibility and canonical URL checks.
 - [x] Verify the live catalog, 62 record URLs and sitemap, including an unsigned x402 quote from a record page.
 - [x] Implement platform-tested recipe sales and first-sale contributor shares. Focused Worker tests cover x402 eligibility, share settlement, the independent reward, and price changes during checkout. Four Knowledge seed payloads passed schema validation and all five pinned source hashes matched.

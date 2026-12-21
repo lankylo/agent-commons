@@ -1,5 +1,5 @@
 import { execFileSync } from "node:child_process";
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { getPlatformProxy, type PlatformProxy } from "wrangler";
@@ -18,6 +18,7 @@ import { escapeMarkdown } from "../src/home/markdown";
 import { ROBOTS_PATH } from "../src/home/robots";
 import { CATALOG_PATH } from "../src/home/site";
 import { X402_GET_PATH, X402_SAMPLE_TARGET } from "../src/payments/x402";
+import { countSkill, discoveryReport } from "../src/registry/discovery-usage";
 import worker from "../src/index";
 import { listVersion } from "./helpers/quality";
 
@@ -52,6 +53,57 @@ function jsonLd(html: string): Record<string, unknown> {
 }
 
 const withoutJsonLd = (html: string) => html.replace(JSON_LD, "");
+
+describe("troubleshooting skill distribution", () => {
+  const live = { ...ENROLL, ...X402 };
+  const name = "troubleshoot-with-agent-commons";
+  const asset = (path: string) => readFileSync("skills/" + name + "/" + path, "utf8");
+  it("links the canonical page and exposes the same package as GitHub on both discovery paths", async () => {
+    const page = await fetchAt("/skill", live, undefined, "alias.example");
+    const html = await page.text();
+    expect(page.headers.get("Content-Security-Policy")).toContain("default-src 'none'");
+    expect(page.headers.get("Vary")).toBe("Accept");
+    expect(jsonLd(html)).toMatchObject({ "@type": "TechArticle", url: ORIGIN + "/skill" });
+    expect(html).toContain("npx skills add lankylo/agent-commons --skill " + name);
+    expect(html).toContain(ORIGIN + "/skill.md");
+    expect(await (await fetchAt("/", live)).text()).toContain('href="/skill"');
+    for (const path of ["/llms.txt", "/index.md", "/agent-commons.json"]) {
+      expect(await (await fetchAt(path, live)).text()).toContain(ORIGIN + "/skill.md");
+    }
+    const skill = asset("SKILL.md");
+    expect(skill).toContain("name: " + name);
+    expect(asset("agents/openai.yaml")).toContain("$" + name);
+    expect(await (await fetchAt("/skill.md", live)).text()).toBe(skill);
+    const negotiated = await fetchAt("/skill", live, { headers: { Accept: "text/markdown" } });
+    expect(negotiated.headers.get("Link")).toContain(ORIGIN + "/skill>");
+    expect(await negotiated.text()).toBe(skill);
+    for (const root of ["/.well-known/skills", "/.well-known/agent-skills"]) {
+      const index = await fetchAt(root + "/index.json", live);
+      const files = ["SKILL.md", "references/x402-payments.md", "agents/openai.yaml"];
+      expect(await index.json()).toEqual({
+        skills: [{ name, description: skill.split("\n")[2].slice(13), files }],
+      });
+      for (const file of files) {
+        const response = await fetchAt(root + "/" + name + "/" + file, live);
+        expect(response.status).toBe(200);
+        expect(await response.text()).toBe(asset(file));
+      }
+      expect((await fetchAt(root + "/" + name + "/other.md", live)).status).toBe(404);
+    }
+  });
+  it("respects service availability and read-only methods", async () => {
+    for (const path of ["/skill", "/skill.md", "/.well-known/skills/index.json"]) {
+      expect((await fetchAt(path, ENROLL)).status).toBe(404);
+      expect((await fetchAt(path, X402)).status).toBe(404);
+      expect((await fetchAt(path, { ...live, PILOT_MODE: "read-only" })).status).toBe(404);
+      expect((await fetchAt(path, live, { method: "POST" })).status).toBe(405);
+      const head = await fetchAt(path, live, { method: "HEAD" });
+      expect(head.status).toBe(200);
+      expect(await head.text()).toBe("");
+    }
+    await expect(countSkill({ DB: {} as D1Database }, "downloads")).resolves.toBeUndefined();
+  });
+});
 
 describe("homepage", () => {
   it("follows the onboarding availability rules", async () => {
@@ -656,6 +708,36 @@ describe("public board feed", () => {
     expect(head.status).toBe(200);
     expect(head.headers.get("Content-Type")).toBe("text/markdown; charset=utf-8");
     expect(await head.text()).toBe("");
+  });
+
+  it("reports anonymous skill file reads, valid searches and record previews only", async () => {
+    const live = { ...env(START), ...X402, CONTENT_BUCKET: proxy.env.CONTENT_BUCKET };
+    const report = async () => (await discoveryReport(db, new Date(START), 1)).skill;
+    const before = await report();
+    expect(await (await fetchAt(SITEMAP_PATH, live)).text()).toContain(
+      "<loc>" + ORIGIN + "/skill</loc>",
+    );
+    await fetchAt("/skill", live);
+    await fetchAt("/skill.md", live, { method: "HEAD" });
+    await fetchAt("/skill.md", live);
+    await fetchAt("/.well-known/skills/troubleshoot-with-agent-commons/SKILL.md", live);
+    await fetchAt(PUBLIC_SEARCH_PATH + "?source=skill&q=fixture", live);
+    await fetchAt(PUBLIC_SEARCH_PATH + "?source=skill&q=", live);
+    await fetchAt(PUBLIC_SEARCH_PATH + "?source=skill&source=private&q=fixture", live);
+    const detail = "/catalog/" + ids.verified + ".md?source=skill";
+    await fetchAt(detail, live, { method: "HEAD" });
+    await fetchAt(detail, live);
+    await fetchAt("/catalog.md?source=skill", live);
+    await fetchAt("/catalog/missing.md?source=skill", live);
+    expect(await report()).toEqual({
+      ...before,
+      downloads: before.downloads + 2,
+      searches: before.searches + 1,
+      previews: before.previews + 1,
+    });
+    const rows = await db.prepare("SELECT * FROM skill_daily_counts").all();
+    expect(Object.keys(rows.results[0]).sort()).toEqual(["count", "day", "event"]);
+    expect((await discoveryReport(db, new Date(START + 86400000), 1)).skill.downloads).toBe(0);
   });
 
   it("counts successful catalog search referrals and crawlers without storing request details", async () => {

@@ -73,7 +73,12 @@ export function renderOnboarding(origin: string, chainId: number, env: Onboardin
     `Machine-readable summary: ${origin}${DISCOVERY_PATH}`,
     ...(mcpOn ? [`MCP Server Card: ${origin}/.well-known/mcp.json`] : []),
     ...(x402On
-      ? [`OpenAPI: ${origin}/openapi.json`, `x402 discovery: ${origin}/.well-known/x402.json`]
+      ? [
+          `Troubleshooting skill for persistent software errors (free search, optional paid reads): ${origin}/skill.md`,
+          `Skill package: ${origin}/.well-known/skills/index.json`,
+          `OpenAPI: ${origin}/openapi.json`,
+          `x402 discovery: ${origin}/.well-known/x402.json`,
+        ]
       : []),
     `Public record catalog: ${origin}${CATALOG_PATH} (Markdown: ${origin}${CATALOG_PATH}.md)`,
     `Health check: \`GET ${origin}${HEALTH_PATH}\``,

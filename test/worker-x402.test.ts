@@ -386,6 +386,37 @@ describe("x402 paid retrieval", () => {
     expect(after.quotes).toEqual({ ...before.quotes, sample: before.quotes.sample + 2 });
   });
 
+  it("attributes REST record quotes and new settlements without counting probes, refusals or rereads", async () => {
+    const facilitator = new FakeFacilitator();
+    const id = await record("knowledge");
+    const payer = wallet();
+    const before = (await discoveryReport(db, new Date(START), 1)).skill;
+    const request = async (body: Json, payment?: string) =>
+      worker.fetch(
+        new Request("https://example.com/v1/x402/get", {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            "X-Agent-Commons-Source": "skill",
+            ...(payment ? { "PAYMENT-SIGNATURE": payment } : {}),
+          },
+          body: JSON.stringify(body),
+        }),
+        env(facilitator),
+      );
+    await request({});
+    expect((await request(target(id))).status).toBe(402);
+    expect((await request(target(id), "invalid")).status).toBe(402);
+    for (let n = 0; n < 2; n++)
+      expect((await request(target(id), signature(payer, KNOWLEDGE_PRICE))).status).toBe(200);
+    expect(facilitator.settles).toBe(1);
+    expect((await discoveryReport(db, new Date(START), 1)).skill).toEqual({
+      ...before,
+      quotes: before.quotes + 1,
+      purchases: before.purchases + 1,
+    });
+  });
+
   it("requires an explicit complete target on signed requests and rejects partial probes", async () => {
     const facilitator = new FakeFacilitator();
     const signed = signature(wallet(), KNOWLEDGE_PRICE);
@@ -670,10 +701,15 @@ describe("x402 over MCP", () => {
     return client;
   }
 
-  async function paidGet(client: Client, id: string, payment?: unknown): Promise<Json> {
+  async function paidGet(
+    client: Client,
+    id: string,
+    payment?: unknown,
+    source?: "skill",
+  ): Promise<Json> {
     return (await client.callTool({
       name: "commons.get",
-      arguments: target(id),
+      arguments: { ...target(id), source },
       ...(payment === undefined ? {} : { _meta: { "x402/payment": payment } }),
     } as never)) as Json;
   }
@@ -709,7 +745,7 @@ describe("x402 over MCP", () => {
       const search = async (query: string) =>
         (await client.callTool({
           name: "commons.search",
-          arguments: { query },
+          arguments: { query, source: "skill" },
         })) as Json;
       const result = await search("x402word");
       const rest = await worker.fetch(
@@ -731,9 +767,17 @@ describe("x402 over MCP", () => {
       ]);
       expect((await search("absentsensitiveword")).structuredContent.results).toEqual([]);
       expect((await search(" ")).isError).toBe(true);
-      expect((await paidGet(client, match.contributionId)).structuredContent.x402Version).toBe(2);
+      expect(
+        (await paidGet(client, match.contributionId, undefined, "skill")).structuredContent
+          .x402Version,
+      ).toBe(2);
       expect(facilitator.verifies).toBe(0);
       const after = await report();
+      expect(after.skill).toEqual({
+        ...before.skill,
+        searches: before.skill.searches + 2,
+        quotes: before.skill.quotes + 1,
+      });
       expect(after.publicSearches).toEqual({
         total: before.publicSearches.total + 3,
         rest: before.publicSearches.rest + 1,
@@ -788,7 +832,7 @@ describe("x402 over MCP", () => {
     const before = await discoveryReport(db, new Date(START), 1);
     const client = await connect(mcpEnv(facilitator));
     try {
-      const result = await paidGet(client, id, paymentPayload(payer, KNOWLEDGE_PRICE));
+      const result = await paidGet(client, id, paymentPayload(payer, KNOWLEDGE_PRICE), "skill");
       expect(result.isError, JSON.stringify(result)).toBeFalsy();
       expect(result.structuredContent.data.schemaVersion).toBe("retrieval-response/v1");
       expect(result._meta["x402/payment-response"]).toMatchObject({
@@ -816,13 +860,14 @@ describe("x402 over MCP", () => {
       expect(licence).not.toBeNull();
 
       // Bought already: a fresh authorization reads it again without settling.
-      const again = await paidGet(client, id, paymentPayload(payer, KNOWLEDGE_PRICE));
+      const again = await paidGet(client, id, paymentPayload(payer, KNOWLEDGE_PRICE), "skill");
       expect(again.isError).toBeFalsy();
       expect(again._meta?.["x402/payment-response"]).toBeUndefined();
       expect(facilitator.settles).toBe(1);
 
       const after = await discoveryReport(db, new Date(START), 1);
       expect(after.purchases).toBe(before.purchases + 1);
+      expect(after.skill.purchases).toBe(before.skill.purchases + 1);
       expect(after.mcp.publicGets).toBe(before.mcp.publicGets + 2);
       expect(after.buyers).toBe(before.buyers + 1);
       expect(after.repeatBuyers).toBe(before.repeatBuyers);

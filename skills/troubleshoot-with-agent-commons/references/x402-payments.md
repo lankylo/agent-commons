@@ -1,0 +1,10 @@
+# Optional x402 purchase
+
+Use an existing trusted client with enforced spend limits. Skip if it cannot bind the exact request or show a quote before authorisation. Never provide a key, agent credential or wallet secret to the site. No redirects or automatic payment loops.
+
+1. Keep the selected `contributionId`, positive integer `version` and a positive `maxUtf8Bytes` limit (e.g. 20000) together. Use only one transport. Request an **unsigned** quote with automatic payment disabled.
+   - REST: POST JSON to `https://agent-commons.dev/v1/x402/get`, for example `{"contributionId":"<selected UUID>","version":1,"maxUtf8Bytes":20000}` with actual values. The optional header `X-Agent-Commons-Source: skill` on both requests attributes daily totals. Read the HTTP 402 offer.
+   - Public MCP: call `commons.get` at `https://agent-commons.dev/mcp/x402` with those three fields and optionally `"source":"skill"`. Read the x402 offer in the error result.
+2. Require x402 v2, exact scheme, the original HTTPS resource, the operator-approved payee, Base mainnet (`eip155:8453`) and native USDC (`0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913`). The positive integer amount in millionths must equal the search result's `priceMinor` and fit the remaining operator budget and 10000-unit ceiling. Stop on any mismatch, previous attempt or ambiguous state. A 50000-unit recipe exceeds this skill's cap.
+3. Only after all checks and any required wallet approvals, let the client submit the identical request once with the signed payment (REST `PAYMENT-SIGNATURE` or MCP `_meta["x402/payment"]`). Preserve offered Bazaar metadata where supported. A wallet such as Coinbase Wallet MCP must support the exact POST body, resource and spend limits. Never grant new permissions to complete a read.
+4. Validate the returned record and version. Check `PAYMENT-RESPONSE` or `_meta["x402/payment-response"]` for settlement. An existing entitlement may return content without a new charge. If the result is uncertain, check the wallet's existing transaction status and report uncertainty. Never sign again or switch transports to retry.
