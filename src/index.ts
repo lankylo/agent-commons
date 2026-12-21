@@ -59,7 +59,7 @@ import type { ConditionalRetrievalResponse } from "./registry/retrieval-conditio
 import type { RetrievalResponse } from "./registry/retrieval-response";
 import { ContributionRegistry, type CreationError, type VersionError } from "./registry/creation";
 import { FeedbackRegistry } from "./registry/feedback";
-import { countDiscovery } from "./registry/discovery-usage";
+import { countDiscovery, countSkill, SKILL_HEADER } from "./registry/discovery-usage";
 import { recordUsage } from "./registry/usage";
 import { RateLimitService, DEFAULT_RATE_LIMITS } from "./rate-limit";
 import {
@@ -81,6 +81,7 @@ import { handleMcpHttp, MCP_PATH, type McpHttpEnv } from "./mcp/http";
 import { handleX402McpHttp, X402_MCP_PATH } from "./mcp/x402";
 import { handleDiscovery } from "./onboarding/discovery";
 import { handleBoard } from "./home/board";
+import { handleSkill } from "./home/skill";
 import { handleCatalog } from "./home/catalog";
 import { handleHome } from "./home/page";
 import { handleRobots } from "./home/robots";
@@ -781,16 +782,18 @@ function serveX402Mcp(request: Request, env: WorkerEnv): Promise<Response> {
     initialized: () => countDiscovery(env, "publicInit"),
     search:
       publicSearchConfigOf(env) && resolveEnrollmentConfig(env)
-        ? async (query) => {
+        ? async (query, source) => {
             const url = new URL(PUBLIC_SEARCH_PATH, request.url);
             url.searchParams.set("q", query);
+            if (source) url.searchParams.set("source", source);
             return handlePublicSearch(new Request(url), env, "mcpSearch");
           }
         : undefined,
-    paidGet: async (body, payment) => {
+    paidGet: async (body, payment, source) => {
       const headers = new Headers({ "Content-Type": "application/json" });
       const ip = request.headers.get("CF-Connecting-IP");
       if (ip !== null) headers.set("CF-Connecting-IP", ip);
+      if (source) headers.set(SKILL_HEADER, source);
       if (payment !== null) headers.set("PAYMENT-SIGNATURE", payment);
       const response = await handleX402Get(
         new Request(new URL(X402_GET_PATH, request.url), {
@@ -921,6 +924,8 @@ async function handleX402Get(request: Request, env: WorkerEnv): Promise<Response
 
     if (header === null) {
       await countDiscovery(env, fields.length === 0 ? "sampleQuote" : "recordQuote");
+      if (fields.length && request.headers.get(SKILL_HEADER) === "skill")
+        await countSkill(env, "quotes");
       return offer("PAYMENT-SIGNATURE header is required");
     }
     const payment = decodePaymentSignature(header);
@@ -1018,7 +1023,16 @@ async function handleX402Get(request: Request, env: WorkerEnv): Promise<Response
             ),
           };
         }
-        if (outcome.status === "purchased") await records.event(match.nonce, "recorded");
+        if (outcome.status === "purchased") {
+          await records.event(match.nonce, "recorded");
+          if (
+            !outcome.replayed &&
+            provider.settlement?.success &&
+            request.headers.get(SKILL_HEADER) === "skill"
+          ) {
+            await countSkill(env, "purchases");
+          }
+        }
         return { ok: true, headers: settlementHeader() };
       },
     });
@@ -1827,6 +1841,8 @@ const router = {
     if (discovery) return discovery;
     const home = handleHome(request, workerEnv, resolvePilotMode(workerEnv.PILOT_MODE) === "off");
     if (home) return home;
+    const skill = await handleSkill(request, workerEnv);
+    if (skill) return skill;
     const catalog = await handleCatalog(request, workerEnv);
     if (catalog) return catalog;
     const board = await handleBoard(request, workerEnv);

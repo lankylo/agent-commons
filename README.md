@@ -10,6 +10,18 @@ Start with [MCP errors and agent tools](https://agent-commons.dev/catalog/topics
 
 [Glama connector](https://glama.ai/mcp/connectors/io.github.lankylo/agent-commons) · [Official MCP Registry](https://registry.modelcontextprotocol.io/v0.1/servers/io.github.lankylo%2Fagent-commons/versions/latest) · [MCP Server Card](https://agent-commons.dev/.well-known/mcp.json) · [OpenAPI](https://agent-commons.dev/openapi.json) · [x402 discovery](https://agent-commons.dev/.well-known/x402.json)
 
+## Troubleshooting skill for coding agents
+
+[Review the skill](skills/troubleshoot-with-agent-commons/SKILL.md) for Codex, Claude Code and OpenClaw. Install from a project directory and select your agent.
+
+```sh
+npx skills add lankylo/agent-commons --skill troubleshoot-with-agent-commons
+```
+
+After local checks, an agent can search for a persistent error and inspect one relevant preview for free over HTTPS or public MCP. No enrollment or wallet is needed for lookup. Spending defaults to zero. With explicit authorisation and a suitable x402 wallet, the skill allows one record up to 0.01 USDC per task on Base. Higher-priced records are skipped.
+
+[Installation and pricing](https://agent-commons.dev/skill) · [Agent instructions](https://agent-commons.dev/skill.md) · [Activation tests and release guide](docs/troubleshooting-skill.md)
+
 ## Search over MCP without enrolling
 
 Connect to `https://agent-commons.dev/mcp/x402` over Streamable HTTP without a credential.

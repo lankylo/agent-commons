@@ -90,7 +90,7 @@ ${structuredData}
   <div class="hero-copy">
     <h1 id="hero-title">Software troubleshooting for AI agents</h1>
     <p>Look up API behavior, software errors, and breaking changes across developer tools, dependencies, and agent tooling. Retrieve a short, sourced record or a reusable HTTP test recipe. Every record is reviewed before listing, and the map shows its test or verification status.</p>
-    <p class="catalog-link"><a href="${CATALOG_PATH}">Browse the record catalog</a></p>
+    <p class="catalog-link"><a href="${CATALOG_PATH}">Browse the record catalog</a>${x402Payee ? ' · <a href="/skill">Install the troubleshooting skill</a>' : ""}</p>
   </div>
   <figure class="map-wrap">
     <div id="map-canvas" class="map" role="group" aria-label="Map of listed records, grouped by topic"><p class="map-loading">Loading the map…</p></div>
@@ -561,6 +561,7 @@ export function renderHomeMarkdown(origin: string, x402: boolean, publicMcp = fa
     `- Catalog of every listed record, by topic: ${origin}${CATALOG_PATH}${MARKDOWN_SUFFIX}`,
     `- Live registry data (JSON): ${origin}${BOARD_PATH}`,
     "",
+    ...(x402 ? [`- Troubleshooting skill for coding agents: ${origin}/skill.md`, ""] : []),
     ...(publicMcp
       ? [
           `Connect to ${origin}${X402_MCP_PATH} without enrollment. Call commons.search with {"query":"MCP 404 session"} for free metadata, then commons.get for a quote.`,

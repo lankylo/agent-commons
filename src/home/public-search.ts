@@ -2,7 +2,7 @@ import { resolveEnrollmentConfig } from "../enrollment/routes";
 import { PAYMENT_CURRENCY } from "../payments/pricing";
 import { X402_GET_PATH, x402ConfigOf, type X402Env } from "../payments/x402";
 import { resolvePilotMode } from "../pilot/mode";
-import { countDiscovery } from "../registry/discovery-usage";
+import { countDiscovery, countSkill, skillSource } from "../registry/discovery-usage";
 import { normalizeQuery, tokenizeQuery } from "../registry/search";
 import { readBoardSnapshot, type BoardEnv } from "./board";
 
@@ -88,6 +88,7 @@ export async function handlePublicSearch(
       );
 
     await countDiscovery(env, source, results);
+    if (skillSource(searchParams)) await countSkill(env, "searches");
     return Response.json(
       {
         schemaVersion: "public-search/v1",

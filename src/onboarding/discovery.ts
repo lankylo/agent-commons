@@ -66,6 +66,9 @@ export function renderDiscovery(origin: string, chainId: number, env: Onboarding
       "Covers API behavior, software errors, and breaking changes in developer and agent tooling.",
     registryName: REGISTRY_NAME,
     discovery: {
+      ...(x402On
+        ? { skill: origin + "/skill.md", skillsIndex: origin + "/.well-known/skills/index.json" }
+        : {}),
       openapi: x402On ? origin + OPENAPI_PATH : null,
       apiCatalog: x402On ? origin + API_CATALOG : null,
       x402: x402On ? origin + X402_JSON : null,

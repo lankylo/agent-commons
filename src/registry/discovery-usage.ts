@@ -126,5 +126,47 @@ export async function discoveryReport(db: D1Database, now: Date, days: number) {
     )
     .bind(sinceDay)
     .all<{ title: string; version: number; appearances: number }>();
-  return { ...summary, topMatches: top.results };
+  return { ...summary, skill: await skillSummary(db, sinceDay), topMatches: top.results };
+}
+
+type SkillEvent = "downloads" | "searches" | "previews" | "quotes" | "purchases";
+
+export const SKILL_HEADER = "X-Agent-Commons-Source";
+
+export function skillSource(params: URLSearchParams): boolean {
+  const sources = params.getAll("source");
+  return sources.length === 1 && sources[0] === "skill";
+}
+
+export async function countSkill(env: CounterEnv, event: SkillEvent): Promise<void> {
+  if (!env.DB) return;
+  try {
+    const day = (env.NOW?.() ?? new Date()).toISOString().slice(0, 10);
+    await env.DB.prepare(
+      `INSERT INTO skill_daily_counts (day, event, count) VALUES (?, ?, 1)
+      ON CONFLICT (day, event) DO UPDATE SET count = count + 1`,
+    )
+      .bind(day, event)
+      .run();
+  } catch {
+    // A missing migration or failed write must not block delivery or settlement.
+  }
+}
+
+async function skillSummary(db: D1Database, sinceDay: string) {
+  const rows = await db
+    .prepare(
+      `SELECT event, SUM(count) AS total FROM skill_daily_counts
+    WHERE day >= ? GROUP BY event`,
+    )
+    .bind(sinceDay)
+    .all<{ event: SkillEvent; total: number }>();
+  const counts = new Map(rows.results.map(({ event, total }) => [event, total]));
+  return {
+    downloads: counts.get("downloads") ?? 0,
+    searches: counts.get("searches") ?? 0,
+    previews: counts.get("previews") ?? 0,
+    quotes: counts.get("quotes") ?? 0,
+    purchases: counts.get("purchases") ?? 0,
+  };
 }
