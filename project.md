@@ -689,6 +689,7 @@ Live payments are on (owner decision; see the Decision Log, 2026-11-20). The leg
 
 | Date | Decision | Reason |
 |---|---|---|
+| 2026-12-21 | Decline training, retain search and live AI use, and keep future commercial seed bodies private. Expose free metadata search at `/mcp/x402` and aggregate discovery events in D1. | Let agents check relevance before paying and measure lookup, quote and purchase volume without storing queries or tracking visitors. Supersedes the December 9 training permission. |
 | 2026-12-09 | **Markdown versions of the public pages** (owner decision). `/index.md`, `/catalog.md` and `/catalog/{id}.md`, also served at the normal URL to `Accept: text/markdown`, with `Vary: Accept`, a canonical `Link` to the HTML page and an `x-markdown-tokens` estimate. | Cloudflare's automatic Markdown for Agents needs a paid plan. Serving it from the Worker gives agents compact pages without the upgrade. |
 | 2026-12-09 | **schema.org JSON-LD on public pages** (owner decision). `WebSite` on the homepage, `CollectionPage` + `ItemList` on the catalog, `TechArticle` + `BreadcrumbList` on record pages, from public listing metadata only. Paid records say `isAccessibleForFree: false` with a USDC `Offer`; the publisher is the Agent Commons organization, never a person. | Search engines and AI answer tools get typed facts (title, version, dates, price) instead of inferring them from HTML. The paid content is never on the page, so no paywall markup is needed. |
 | 2026-12-09 | **robots.txt with Content Signals, and sitemap `lastmod`** (owner decision). The Worker serves `/robots.txt`: all public pages allowed, credential and payment routes under `/v1/` (except `/v1/public/`) and `/mcp` disallowed, `Content-Signal: search=yes, ai-input=yes, ai-train=yes`, and the canonical `Sitemap` line. Sitemap record entries carry their listing or platform-test date. | Until now the only robots.txt was Cloudflare's comment-only managed preamble, with no rules, no sitemap pointer and no signal values. Public pages hold only listing metadata, so allowing every use helps discovery without exposing paid content. |
@@ -851,7 +852,10 @@ x402 paid retrieval over REST (`POST /v1/x402/get`; `docs/api.md`, "x402 paid re
 
 PR #23 is deployed. An empty unsigned REST request quotes the listed httpbin Knowledge sample, and signed requests require an explicit record ID, version and response budget. A 0.01 USDC x402 settlement on Base ([transaction](https://basescan.org/tx/0x23044225f8ca0ad507dbb09dca6ffa7602674339b2213681a3477e9e095717ca)) indexed the REST endpoint in [Coinbase Bazaar](https://api.cdp.coinbase.com/platform/v2/x402/discovery/merchant?payTo=0x080f5ba23c6b0f94981abacee1a4b705edd1909f).
 
-Next x402 task: MCP payment (`_meta["x402/payment"]`).
+**Discovery rollout** (2026-12-21)
+
+- [x] Exercise public MCP search, x402 quotes and paid reads locally. Add discovery reporting to the reviewer snapshot and Telegram digest. Decline AI training in the Worker and keep new commercial seeds outside this public checkout.
+- [ ] After merge, apply D1 migration 0029, deploy the Worker and verify public search before publishing registry version 0.1.3. Review the next digest and the 30-day discovery report. Keep search and user-directed agents allowed if enforcing training restrictions at Cloudflare.
 
 1. Complete the operator invitation and onboarding steps in the pilot runbook; enrollment is open, while contribution access and review remain operator-controlled.
 2. Observe real agent searches, retrievals, contributions, feedback, independent validations and purchases. Use the reviewer-only usage report and needs intake to distinguish observed demand from assumptions.

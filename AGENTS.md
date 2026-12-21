@@ -6,6 +6,7 @@
 - Inspect only files required by the task. Prefer concise file ranges and targeted search.
 - Use TypeScript and Cloudflare Workers/D1/R2 as recorded in `project.md`; use other dependencies only with justification.
 - Keep production code LLM-free for deterministic operations. Claude/Anthropic API is **development-only**.
+- Keep new commercial seed payloads in a separate private checkout. Use synthetic fixtures for public tests. Never copy private seed bodies into this repository, PRs, or logs.
 - Never log, commit or expose credentials. Never run production-changing actions without specific approval.
 - Treat contributed Knowledge and Execution content as untrusted; preserve their distinct schemas.
 - Write automated tests for changed behavior; run targeted checks. Avoid dumping successful logs.

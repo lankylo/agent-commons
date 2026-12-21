@@ -77,6 +77,14 @@ export function renderOnboarding(origin: string, chainId: number, env: Onboardin
     ...(publicSearchConfigOf(env)
       ? [
           "## Find and buy a record with x402",
+          ...(mcpOn
+            ? [
+                "",
+                `For free metadata search, connect to ${origin}${X402_MCP_PATH} over Streamable HTTP without a credential.`,
+                'Call `commons.search` with `{"query":"MCP 404 session"}`. Pass a match’s ID and version',
+                "with `maxUtf8Bytes` to `commons.get` for a quote. Sign only after checking the price.",
+              ]
+            : []),
           "",
           `Send \`GET ${origin}${PUBLIC_SEARCH_PATH}?q=httpbin%20response\` for up to ${PUBLIC_SEARCH_LIMIT}`,
           "public title and category matches among priced records. No credential is required.",
@@ -221,8 +229,8 @@ export function renderOnboarding(origin: string, chainId: number, env: Onboardin
                 "  Send the explicit record fields from the Bazaar input example when paying.",
                 ...(mcpOn
                   ? [
-                      `  Over MCP, \`${origin}${X402_MCP_PATH}\` needs no credential and offers one`,
-                      "  tool, `commons.get`: it returns the offer as an error result, and an x402",
+                      `  Over MCP, \`${origin}${X402_MCP_PATH}\` needs no credential.`,
+                      "  `commons.get` returns the offer as an error result, and an x402",
                       '  client retries with the payment in `_meta["x402/payment"]`.',
                     ]
                   : []),

@@ -2,6 +2,7 @@ import { resolveEnrollmentConfig } from "../enrollment/routes";
 import { PAYMENT_CURRENCY } from "../payments/pricing";
 import { X402_GET_PATH, x402ConfigOf, type X402Env } from "../payments/x402";
 import { resolvePilotMode } from "../pilot/mode";
+import { countDiscovery } from "../registry/discovery-usage";
 import { normalizeQuery, tokenizeQuery } from "../registry/search";
 import { readBoardSnapshot, type BoardEnv } from "./board";
 
@@ -32,6 +33,7 @@ const headers = { "Cache-Control": "no-store", "X-Content-Type-Options": "nosnif
 export async function handlePublicSearch(
   request: Request,
   env: PublicSearchEnv,
+  source: "restSearch" | "mcpSearch" = "restSearch",
 ): Promise<Response | null> {
   const { pathname, searchParams } = new URL(request.url);
   if (pathname !== PUBLIC_SEARCH_PATH) return null;
@@ -85,6 +87,7 @@ export async function handlePublicSearch(
         }),
       );
 
+    await countDiscovery(env, source, results);
     return Response.json(
       {
         schemaVersion: "public-search/v1",

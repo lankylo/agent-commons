@@ -1,0 +1,130 @@
+/** Only fixed event names and already-public matches cross the reporting boundary. */
+type Event =
+  | "restSearch"
+  | "mcpSearch"
+  | "sampleQuote"
+  | "recordQuote"
+  | "publicInit"
+  | "enrolledInit"
+  | "enrolledTool"
+  | "publicGet"
+  | "searchCrawler"
+  | "searchReferral";
+
+interface CounterEnv {
+  readonly DB?: D1Database;
+  readonly NOW?: () => Date;
+}
+
+export async function countDiscovery(
+  env: CounterEnv,
+  event: Event,
+  results?: readonly { contributionId: string; version: number }[],
+): Promise<void> {
+  const db = env.DB;
+  if (!db) return;
+  try {
+    const day = (env.NOW?.() ?? new Date()).toISOString().slice(0, 10);
+    const increment = db.prepare(`INSERT INTO discovery_daily_counts
+      (day, event, record_id, version, count) VALUES (?, ?, ?, ?, 1)
+      ON CONFLICT (day, event, record_id, version) DO UPDATE SET count = count + 1`);
+    const writes = [increment.bind(day, event, "", 0)];
+    if (results?.length === 0) writes.push(increment.bind(day, "zeroResults", "", 0));
+    for (const match of results ?? []) {
+      writes.push(increment.bind(day, "match", match.contributionId, match.version));
+    }
+    await db.batch(writes);
+  } catch {
+    // Analytics must never interrupt lookup, payment or delivery.
+  }
+}
+
+/** Self-reported crawler and referral hints. Never persist headers or URLs. */
+export function catalogSource(request: Request) {
+  if (
+    /\b(?:Googlebot|Bingbot|DuckDuckBot|OAI-SearchBot|Applebot)\b/i.test(
+      request.headers.get("User-Agent") ?? "",
+    )
+  ) {
+    return "searchCrawler";
+  }
+  const referrer = request.headers.get("Referer");
+  if (!referrer) return;
+  try {
+    const host = new URL(referrer).hostname;
+    if (
+      /(^|\.)(google\.com|google\.co\.za|bing\.com|duckduckgo\.com|search\.yahoo\.com|search\.brave\.com)$/.test(
+        host,
+      )
+    ) {
+      return "searchReferral";
+    }
+  } catch {
+    // Ignore malformed referrers.
+  }
+}
+
+export async function discoverySummary(db: D1Database, sinceDay: string) {
+  const rows = await db
+    .prepare(
+      `SELECT event, SUM(count) AS total FROM discovery_daily_counts
+    WHERE day >= ? AND event <> 'match' GROUP BY event`,
+    )
+    .bind(sinceDay)
+    .all<{ event: Event | "zeroResults"; total: number }>();
+  const counts = new Map(rows.results.map((row) => [row.event, row.total]));
+  const rest = counts.get("restSearch") ?? 0;
+  const mcp = counts.get("mcpSearch") ?? 0;
+  const enrolled = counts.get("enrolledTool") ?? 0;
+  const paidReads = counts.get("publicGet") ?? 0;
+
+  // A repeat buyer has an earlier entitlement, including one before the reporting period.
+  const purchases = await db
+    .prepare(
+      `SELECT COUNT(*) AS purchases, COUNT(DISTINCT operator_id) AS buyers,
+      COUNT(DISTINCT CASE WHEN EXISTS (
+        SELECT 1 FROM purchase_entitlements prior
+        WHERE prior.operator_id = p.operator_id AND prior.purchase_entry_id <> p.purchase_entry_id
+          AND prior.granted_at <= p.granted_at
+      ) THEN operator_id END) AS repeatBuyers
+    FROM purchase_entitlements p WHERE granted_at >= ?`,
+    )
+    .bind(sinceDay + "T00:00:00.000Z")
+    .first<{ purchases: number; buyers: number; repeatBuyers: number }>();
+  return {
+    sinceDay,
+    publicSearches: { total: rest + mcp, rest, mcp, zeroResults: counts.get("zeroResults") ?? 0 },
+    mcp: {
+      publicInitializations: counts.get("publicInit") ?? 0,
+      enrolledInitializations: counts.get("enrolledInit") ?? 0,
+      successfulTools: enrolled + mcp + paidReads,
+      enrolledTools: enrolled,
+      publicGets: paidReads,
+    },
+    quotes: { sample: counts.get("sampleQuote") ?? 0, record: counts.get("recordQuote") ?? 0 },
+    catalog: {
+      searchCrawlers: counts.get("searchCrawler") ?? 0,
+      searchReferrals: counts.get("searchReferral") ?? 0,
+    },
+    purchases: purchases?.purchases ?? 0,
+    buyers: purchases?.buyers ?? 0,
+    repeatBuyers: purchases?.repeatBuyers ?? 0,
+  };
+}
+
+export async function discoveryReport(db: D1Database, now: Date, days: number) {
+  const sinceDay = new Date(now.getTime() - (days - 1) * 86_400_000).toISOString().slice(0, 10);
+  const summary = await discoverySummary(db, sinceDay);
+  const top = await db
+    .prepare(
+      `SELECT v.title, d.version, SUM(d.count) AS appearances
+    FROM discovery_daily_counts d
+    JOIN contribution_versions v ON v.contribution_id = d.record_id AND v.version = d.version
+    JOIN version_quality_states s ON s.contribution_id = d.record_id AND s.version = d.version
+    WHERE d.day >= ? AND d.event = 'match' AND s.state = 'listed_unverified'
+    GROUP BY d.record_id, d.version ORDER BY appearances DESC, d.record_id, d.version LIMIT 5`,
+    )
+    .bind(sinceDay)
+    .all<{ title: string; version: number; appearances: number }>();
+  return { ...summary, topMatches: top.results };
+}

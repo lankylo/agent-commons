@@ -5,6 +5,8 @@
  * content type. Successful searches and full retrievals are counted per UTC day in
  * `usage_daily_counts` (migration 0012); activity before that migration is not measured.
  */
+import { discoveryReport } from "./discovery-usage";
+
 export type UsageOperation = "search" | "retrieval";
 
 export const USAGE_RECENT_DAYS = 30;
@@ -58,6 +60,7 @@ export interface PilotUsageSnapshot {
     readonly retrievals: number;
     readonly recentDays: readonly PilotUsageDay[];
   };
+  readonly discovery: Awaited<ReturnType<typeof discoveryReport>>;
   readonly byContentType: readonly PilotUsageContentType[];
   readonly notMeasured: readonly string[];
 }
@@ -158,6 +161,7 @@ export class PilotUsage {
   ) {}
 
   async snapshot(): Promise<PilotUsageSnapshot> {
+    const now = this.now();
     const totals = await this.db.prepare(TOTALS_SQL).first<TotalsRow>();
     if (!totals) throw new Error("usage totals unavailable");
     const states = await this.db
@@ -212,7 +216,8 @@ export class PilotUsage {
       notice:
         "Aggregate operational counts only. They contain no identities and are not proof of " +
         "demand or value.",
-      generatedAt: this.now().toISOString(),
+      generatedAt: now.toISOString(),
+      discovery: await discoveryReport(this.db, now, USAGE_RECENT_DAYS),
       enrollment: {
         enrolledWallets: totals.wallets,
         operators: totals.operators,
@@ -244,7 +249,9 @@ export class PilotUsage {
         recentDays: days.results,
       },
       byContentType,
-      notMeasured: ["searches and retrievals made before the usage counter was deployed"],
+      notMeasured: [
+        "events before their counters were deployed, unique sessions and attribution of sales to searches",
+      ],
     };
   }
 }

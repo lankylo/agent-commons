@@ -676,7 +676,7 @@ The local-only `npm run versions:review:local` remains available for local persi
 
 `POST /v1/review/usage` (`npm run review:remote -- usage`) returns `pilot-usage/v1`: aggregate
 counts computed from existing tables at request time. It accepts no fields, stores nothing and
-returns no agent, operator, wallet or contribution identifiers and no contribution or report text.
+returns no agent, operator, wallet or contribution identifiers. Only public listing titles appear in the discovery ranking.
 
 | Section         | Counts                                                                                                                      |
 | --------------- | --------------------------------------------------------------------------------------------------------------------------- |
@@ -686,6 +686,7 @@ returns no agent, operator, wallet or contribution identifiers and no contributi
 | `feedback`      | `reports` (one per operator, version and dimension), `reportingOperators`.                                                  |
 | `needs`         | `distinctReports`, `totalSubmissions`, `reportingOperators` (unexpired reports only).                                       |
 | `activity`      | `searches`, `retrievals` (totals since migration 0012) and `recentDays`: per-UTC-day counts for the latest 30 days.          |
+| `discovery`     | Public lookups, top listed matches, MCP activity, unsigned quotes, purchases, buyers and catalog search traffic over 30 UTC days including today. |
 | `byContentType` | One row per `family` and `contentType`: `listedVersions`, `receipts`, `independentOperatorReceipts`. Sorted by family, then content type. |
 
 `byContentType` lists only types that have a listed version or a retrieval receipt. Its
@@ -701,6 +702,22 @@ not counted. `notMeasured` states that activity before the counter was deployed 
 Counts are operational signals, not proof of demand or value.
 Implementation: `src/registry/usage.ts`; coverage: `test/worker-review.test.ts`.
 
+Migration 0029 adds best-effort daily discovery counters. A public search counts once, even
+when empty. Each returned public record ID and version earns one appearance, independent of
+clicks or sales. The report shows the five most frequent still-listed matches. It stores no
+queries, headers, IPs, referrer URLs, credentials or buyer identifiers in these counters.
+MCP initializations count accepted `notifications/initialized` messages on the remote endpoints.
+Successful tool counts exclude listing tools, payment offers and errors. A repeated paid read
+can succeed using an existing entitlement. Counts include probes and automated clients.
+
+Sample quotes are empty unsigned requests. Explicit record quotes include unsigned MCP reads
+and explicit requests for the sample. Buyer counts come from purchase entitlements. A repeat
+buyer purchased in the window and has at least two purchases across their history. Purchases
+are gross, including any later refunded. Catalog GETs use self-reported search crawler names
+or selected search engine referral hosts, with crawler matches taking precedence. These counts
+cannot attribute a purchase to a lookup. The daily Telegram digest covers activity since the
+previous UTC midnight, using the same reporting window as its other counters.
+
 **Deploying the counter.** Apply the migration before deploying the Worker version that uses it:
 
 ```sh
@@ -710,9 +727,9 @@ npx wrangler deploy --config wrangler.pilot.local.jsonc
 
 ### MCP Registry listing
 
-`server.json` at the repository root describes the pilot's remote MCP endpoint for the official
-MCP Registry (`registry.modelcontextprotocol.io`, in preview): the Streamable HTTP URL and a
-required, secret `Authorization` header. It contains no credential. The name
+`server.json` lists two Streamable HTTP remotes for the official MCP Registry.
+`/mcp` requires a secret `Authorization` header. `/mcp/x402` supports public metadata lookup
+and paid retrieval without a credential. It contains no credential. The name
 `io.github.lankylo/agent-commons` is tied to the owner's GitHub account. Publishing is a separate
 owner action (`mcp-publisher login github`, then `mcp-publisher publish`); nothing in the
 repository publishes it. A listing makes the endpoint publicly discoverable: enrollment is not
@@ -1245,7 +1262,12 @@ payers. It is served only while both `MCP_HTTP=on` and `X402=on`, otherwise `404
 `Cookie` header is dropped), and counts every MCP message against its own limits: 300 per client
 address and 6,000 overall per window (`429 rate_limited`). Implementation: `src/mcp/x402.ts`.
 
-It offers one tool, `commons.get`, with `{contributionId, version, maxUtf8Bytes}`. Each call goes
+When the public REST lookup is enabled, `commons.search` takes `{"query":"MCP 404 session"}`
+and returns the same free `public-search/v1` metadata, query limits and ranking. The tool
+appears in `publicSearch.mcp` in the discovery JSON. A client can inspect the price and
+select an exact version before deciding to pay.
+
+Call `commons.get` with `{contributionId, version, maxUtf8Bytes}`. Each call goes
 through `POST /v1/x402/get`, so payment checks, settlement, ledger entries and refusals are the
 same as above. Following the x402 v2 MCP transport:
 
@@ -1423,7 +1445,7 @@ the catalog instead. Availability and `HEAD` support follow the HTML page.
 `GET /robots.txt` is always served as `text/plain`, cached for an hour, and supports `HEAD`. It
 allows all public pages, including `/v1/public/` (which the homepage loads its board from), and
 disallows the other `/v1/` routes and `/mcp`, which only return errors to crawlers. It declares
-`Content-Signal: search=yes, ai-input=yes, ai-train=yes`. When the site origin is configured it
+`Content-Signal: search=yes, ai-input=yes, ai-train=no`. When the site origin is configured it
 adds `Sitemap: {origin}/sitemap.xml`; otherwise that line is left out rather than returning an
 error. Cloudflare's managed robots.txt, if enabled on the zone, prepends its own preamble.
 

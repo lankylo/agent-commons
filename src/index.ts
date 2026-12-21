@@ -59,6 +59,7 @@ import type { ConditionalRetrievalResponse } from "./registry/retrieval-conditio
 import type { RetrievalResponse } from "./registry/retrieval-response";
 import { ContributionRegistry, type CreationError, type VersionError } from "./registry/creation";
 import { FeedbackRegistry } from "./registry/feedback";
+import { countDiscovery } from "./registry/discovery-usage";
 import { recordUsage } from "./registry/usage";
 import { RateLimitService, DEFAULT_RATE_LIMITS } from "./rate-limit";
 import {
@@ -68,7 +69,12 @@ import {
   validateNeedsReport,
 } from "./registry/needs";
 import { handleReview, REVIEW_PATH_PREFIX, type ReviewEnv } from "./review/routes";
-import { ENROLL_PATH_PREFIX, handleEnrollment, type EnrollmentEnv } from "./enrollment/routes";
+import {
+  ENROLL_PATH_PREFIX,
+  handleEnrollment,
+  resolveEnrollmentConfig,
+  type EnrollmentEnv,
+} from "./enrollment/routes";
 import { handleEnrollmentPage } from "./enrollment/page";
 import { handleOperatorPage } from "./enrollment/operator-page";
 import { handleMcpHttp, MCP_PATH, type McpHttpEnv } from "./mcp/http";
@@ -78,7 +84,7 @@ import { handleBoard } from "./home/board";
 import { handleCatalog } from "./home/catalog";
 import { handleHome } from "./home/page";
 import { handleRobots } from "./home/robots";
-import { handlePublicSearch } from "./home/public-search";
+import { handlePublicSearch, PUBLIC_SEARCH_PATH, publicSearchConfigOf } from "./home/public-search";
 import { handleOnboarding, withOnboardingHint } from "./onboarding/document";
 import { resolvePilotMode } from "./pilot/mode";
 
@@ -772,12 +778,21 @@ function serveX402Mcp(request: Request, env: WorkerEnv): Promise<Response> {
         global: X402_MCP_GLOBAL_LIMIT,
       });
     },
-    paidGet: (body, payment) => {
+    initialized: () => countDiscovery(env, "publicInit"),
+    search:
+      publicSearchConfigOf(env) && resolveEnrollmentConfig(env)
+        ? async (query) => {
+            const url = new URL(PUBLIC_SEARCH_PATH, request.url);
+            url.searchParams.set("q", query);
+            return handlePublicSearch(new Request(url), env, "mcpSearch");
+          }
+        : undefined,
+    paidGet: async (body, payment) => {
       const headers = new Headers({ "Content-Type": "application/json" });
       const ip = request.headers.get("CF-Connecting-IP");
       if (ip !== null) headers.set("CF-Connecting-IP", ip);
       if (payment !== null) headers.set("PAYMENT-SIGNATURE", payment);
-      return handleX402Get(
+      const response = await handleX402Get(
         new Request(new URL(X402_GET_PATH, request.url), {
           method: "POST",
           headers,
@@ -785,6 +800,8 @@ function serveX402Mcp(request: Request, env: WorkerEnv): Promise<Response> {
         }),
         env,
       );
+      if (response.ok) await countDiscovery(env, "publicGet");
+      return response;
     },
   });
 }
@@ -902,7 +919,10 @@ async function handleX402Get(request: Request, env: WorkerEnv): Promise<Response
       });
     };
 
-    if (header === null) return offer("PAYMENT-SIGNATURE header is required");
+    if (header === null) {
+      await countDiscovery(env, fields.length === 0 ? "sampleQuote" : "recordQuote");
+      return offer("PAYMENT-SIGNATURE header is required");
+    }
     const payment = decodePaymentSignature(header);
     if (!payment)
       return offer(
@@ -1820,7 +1840,7 @@ const router = {
     if (pathname.startsWith(ENROLL_PATH_PREFIX)) {
       return handleEnrollment(request, workerEnv);
     }
-    // x402 MCP: no credential; one paid tool, priced versions only (docs/x402.md).
+    // x402 MCP: no credential; metadata search and paid retrieval (docs/x402.md).
     if (pathname === X402_MCP_PATH) {
       return serveX402Mcp(request, workerEnv);
     }
@@ -1830,7 +1850,12 @@ const router = {
           const result = await authenticateAndRateLimit(mcpRequest, workerEnv, "MCP access");
           return result.ok ? { ok: true, agentId: result.actor.agentId } : result;
         },
-        dispatch: (toolRequest, toolEnv) => worker.fetch(toolRequest, toolEnv),
+        initialized: () => countDiscovery(workerEnv, "enrolledInit"),
+        dispatch: async (toolRequest, toolEnv) => {
+          const response = await worker.fetch(toolRequest, toolEnv);
+          if (response.ok) await countDiscovery(workerEnv, "enrolledTool");
+          return response;
+        },
         toolEnv: (agentId) => ({
           ...workerEnv,
           [MCP_PRECHARGE]: { agentId, used: false } satisfies McpPrecharge,

@@ -1,5 +1,12 @@
 # Knowledge seeds
 
+The seven published examples here are public fixtures. Keep future paid Knowledge and
+Execution payloads in a separate private repository outside this checkout. Submit directly
+from that checkout by passing the private file path to curl. For temporary local staging,
+`private-seeds/` and new files under `seed/` are Git-ignored. Never force-add them or paste
+their contents into public tests, issues, PRs or logs. Git ignore rules do not protect edits
+to already tracked files. Verify a new payload with `git check-ignore -v <path>` before staging.
+
 Each JSON file is a `POST /v1/commons/contribute` request. Use an allow-listed contributor credential and one file at a time. The records use original summaries and cite SHA-256 hashes of exact lines from pinned upstream commits. The pilot must permit `MIT` and `CC-BY-4.0` with `redistribute` and `redistribution-allowed` in its Knowledge permission policy.
 
 From the repository root, submit each seed you want to publish and keep the returned contribution ID and version. Check the review queue and public catalog for an existing record before submitting. The latest batch is `mcp-http-session-not-found.json`, `npm-ci-rollup-native-module.json` and `github-actions-pr-comment-403.json`.
