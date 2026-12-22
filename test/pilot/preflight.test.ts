@@ -254,12 +254,22 @@ describe("pilot preflight", () => {
     expect(run(config({ vars: { REVIEWER_TOKEN: TOKEN } })).errors.join("\n")).toMatch(/secret/);
   });
 
-  it("requires contiguous migrations through 0032", () => {
+  it("accepts only bounded public test wallet lists and never prints them", () => {
+    const address = "0x" + "Ab".repeat(20);
+    const check = (value: unknown) => run(config({ vars: { INTERNAL_TEST_WALLETS: value } }));
+    expect(check(address + ", " + address)).toMatchObject({ ok: true });
+    for (const invalid of [false, address + "0", Array(21).fill(address).join(",")]) {
+      expect(check(invalid).ok).toBe(false);
+      expect(JSON.stringify(check(invalid))).not.toContain(address);
+    }
+  });
+
+  it("requires contiguous migrations through 0033", () => {
     const text = config({});
     const base = { configText: text, phase: "initial" as const, forbiddenPolicies };
     expect(preflight({ ...base, migrationFiles }).ok).toBe(true);
     expect(
-      preflight({ ...base, migrationFiles: migrationFiles.filter((f) => !f.startsWith("0032")) })
+      preflight({ ...base, migrationFiles: migrationFiles.filter((f) => !f.startsWith("0033")) })
         .ok,
     ).toBe(false);
     expect(preflight({ ...base, migrationFiles: migrationFiles.slice(0, 10) }).ok).toBe(false);

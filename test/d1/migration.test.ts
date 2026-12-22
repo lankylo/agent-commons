@@ -160,6 +160,7 @@ describe("clean migration", () => {
         "source_checks",
         "spending_suspensions",
         "usage_daily_counts",
+        "demand_daily_counts",
         "discovery_daily_counts",
         "skill_daily_counts",
         "version_platform_state",

@@ -104,7 +104,7 @@ export function publicApi(origin: string, network: string) {
       "/catalog/{contributionId}.json": {
         get: {
           operationId: "previewRecord",
-          summary: "Check the latest listed version and two untrusted public preview fields",
+          summary: "Check version, price, scope, verification and estimated context size",
           parameters: [
             { in: "path", name: "contributionId", required: true, schema: { type: "string" } },
             { ...skillSource, in: "query", name: "source" },
@@ -124,6 +124,7 @@ export function publicApi(origin: string, network: string) {
                       "version",
                       "family",
                       "priceMinor",
+                      "details",
                       "untrusted",
                     ],
                     properties: {
@@ -132,6 +133,31 @@ export function publicApi(origin: string, network: string) {
                       version: resultSchema.properties.version,
                       family: resultSchema.properties.family,
                       priceMinor: { type: "integer", minimum: 0 },
+                      details: {
+                        type: "object",
+                        additionalProperties: false,
+                        required: ["status", "payloadBytes", "estimatedReadTokens"],
+                        oneOf: [
+                          { required: ["sourceCount", "factCount", "lastSourceChecked"] },
+                          { required: ["stepCount", "successCheckCount", "platformTestedAt"] },
+                        ],
+                        properties: {
+                          status: resultSchema.properties.status,
+                          payloadBytes: { type: "integer", minimum: 1 },
+                          estimatedReadTokens: {
+                            type: "integer",
+                            minimum: 1,
+                            description:
+                              "Approximate payload bytes divided by four, excluding response overhead.",
+                          },
+                          sourceCount: { type: "integer", minimum: 0 },
+                          factCount: { type: "integer", minimum: 0 },
+                          lastSourceChecked: { type: ["string", "null"], format: "date-time" },
+                          stepCount: { type: "integer", minimum: 0 },
+                          successCheckCount: { type: "integer", minimum: 0 },
+                          platformTestedAt: { type: ["string", "null"], format: "date-time" },
+                        },
+                      },
                       untrusted: {
                         type: "object",
                         additionalProperties: false,

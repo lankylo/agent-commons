@@ -21,6 +21,8 @@ import {
   type SettleResult,
   type VerifyResult,
 } from "../src/payments/x402";
+import { demandReport } from "../src/registry/demand";
+import { linkNeed } from "../src/registry/needs-inbox";
 import { discoveryReport, countDiscovery } from "../src/registry/discovery-usage";
 import { renderDiscovery } from "../src/onboarding/discovery";
 import { X402_MCP_PAYMENT_REQUIRED } from "../src/mcp/x402";
@@ -384,6 +386,12 @@ describe("x402 paid retrieval", () => {
     expect(facilitator.settles).toBe(0);
     const after = await discoveryReport(db, new Date(START), 1);
     expect(after.quotes).toEqual({ ...before.quotes, sample: before.quotes.sample + 2 });
+    expect(
+      await db
+        .prepare("SELECT 1 FROM demand_daily_counts WHERE record_id=?")
+        .bind(X402_SAMPLE_TARGET.contributionId)
+        .first(),
+    ).toBeNull();
   });
 
   it("attributes REST record quotes and new settlements without counting probes, refusals or rereads", async () => {
@@ -410,11 +418,62 @@ describe("x402 paid retrieval", () => {
     for (let n = 0; n < 2; n++)
       expect((await request(target(id), signature(payer, KNOWLEDGE_PRICE))).status).toBe(200);
     expect(facilitator.settles).toBe(1);
+    expect(
+      await db
+        .prepare("SELECT count FROM demand_daily_counts WHERE record_id=? AND event='quote'")
+        .bind(id)
+        .first("count"),
+    ).toBe(1);
     expect((await discoveryReport(db, new Date(START), 1)).skill).toEqual({
       ...before,
       quotes: before.quotes + 1,
       purchases: before.purchases + 1,
     });
+  });
+
+  it("counts each live fulfilled purchase once, filters known tests and preserves first link time", async () => {
+    const facilitator = new FakeFacilitator();
+    const id = await record("knowledge");
+    const payer = wallet();
+    expect(
+      (await buy(facilitator, target(id), signature(payer, KNOWLEDGE_PRICE))).response.status,
+    ).toBe(200);
+    const account = (await accountOf(payer))!;
+    const report = async (excluded: string[] = []) =>
+      demandReport(db, new Date(START + 2000), "2026-11-28", excluded);
+    for (const key of ["a", "b"]) {
+      const fp = key.repeat(64);
+      await db
+        .prepare(
+          `INSERT INTO needs_reports VALUES (?,?,?,?,'missing_information','test','fixture','[]',1,?,?,?)`,
+        )
+        .bind(
+          key,
+          account.operator_id,
+          account.agent_id,
+          fp,
+          ...[-2000, -2000, 86400000].map((t) => new Date(START + t).toISOString()),
+        )
+        .run();
+      const link = (offset: number) =>
+        linkNeed(db, fp, { id, version: 1 }, "test", new Date(START + offset));
+      await link(-1000);
+      await link(1000);
+    }
+    const raw = await report();
+    expect(raw.commercial).toMatchObject({ purchasesAfterFulfilment: 1, excludedPurchases: 0 });
+    const filtered = await report([payer]);
+    expect(filtered.commercial).toMatchObject({
+      purchasesAfterFulfilment: 0,
+      excludedPurchases: 1,
+    });
+    expect(filtered.currentNotices).toMatchObject({ recipients: 0 });
+    expect(JSON.stringify(filtered)).not.toContain(payer);
+    await db
+      .prepare("UPDATE needs_fulfilments SET linked_at=?")
+      .bind(new Date(START + 1000).toISOString())
+      .run();
+    expect((await report()).commercial).toMatchObject({ purchasesAfterFulfilment: 0 });
   });
 
   it("declines over-limit skill quotes and signed reads before verification without changing ordinary sales", async () => {

@@ -22,7 +22,9 @@ export async function linkNeed(
        link_id=CASE WHEN contribution_id=excluded.contribution_id AND version=excluded.version
                     THEN link_id ELSE excluded.link_id END,
        contribution_id=excluded.contribution_id, version=excluded.version,
-       reviewer_id=excluded.reviewer_id, linked_at=excluded.linked_at`,
+       reviewer_id=excluded.reviewer_id,
+       linked_at=CASE WHEN contribution_id=excluded.contribution_id AND version=excluded.version
+                      THEN linked_at ELSE excluded.linked_at END`,
     )
     .bind(reviewer, now.toISOString(), target.id, target.version, fingerprint, now.toISOString())
     .run();
@@ -77,6 +79,23 @@ export class NeedsInbox {
         currency: quote.currency,
       };
     });
+  }
+
+  // Only mark notices included in a serialized response. This is not a read receipt.
+  async markIncluded(ids: string[]) {
+    if (!ids.length) return;
+    try {
+      await this.db
+        .prepare(
+          `UPDATE needs_recipients AS a SET surfaced_link=f.link_id
+        FROM needs_fulfilments f WHERE f.report_id=a.report_id AND a.agent_id=?
+        AND f.link_id IN (SELECT value FROM json_each(?)) AND a.surfaced_link IS NOT f.link_id`,
+        )
+        .bind(this.agent, JSON.stringify(ids))
+        .run();
+    } catch {
+      // Counting is optional, including during rollout.
+    }
   }
 
   async notification() {

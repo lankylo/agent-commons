@@ -18,6 +18,7 @@
 import type { RegistryEnv } from "../registry/creation";
 import { linkNeed } from "../registry/needs-inbox";
 import { NEEDS_REVIEW_MAX_GROUPS, NeedsIntake } from "../registry/needs";
+import { testWallets } from "../registry/demand";
 import { PilotUsage } from "../registry/usage";
 import { PlatformControls, platformSummary } from "../payments/platform";
 import { refundPurchase, reverseEarning, settleDue } from "../payments/settlement";
@@ -59,6 +60,7 @@ export interface ReviewEnv extends ChainEnv, NotifyEnv {
   readonly NOW?: () => Date;
   readonly REVIEW_INTERFACE?: string;
   readonly REVIEWER_ID?: string;
+  readonly INTERNAL_TEST_WALLETS?: string;
   readonly REVIEWER_TOKEN?: string;
   /** Test injection for source re-checks; never set from configuration. */
   readonly SOURCE_FETCHER?: SourceFetcher;
@@ -743,7 +745,9 @@ export async function handleReview(request: Request, env: ReviewEnv): Promise<Re
     if (op === "needs") return await needs(env.DB, now, body);
     if (op === "usage") {
       if (unknownFields(body, [])) return fail(400, "invalid_request", "No fields are accepted.");
-      return reply(200, await new PilotUsage(env.DB, now).snapshot());
+      const wallets = testWallets(env.INTERNAL_TEST_WALLETS);
+      if (!wallets) return fail(500, "internal_error", "Invalid test wallet configuration.");
+      return reply(200, await new PilotUsage(env.DB, now).snapshot(wallets));
     }
     if (op === "ledger") {
       if (unknownFields(body, [])) return fail(400, "invalid_request", "No fields are accepted.");
