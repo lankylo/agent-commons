@@ -16,6 +16,7 @@
  * payment controls (emergency stop, reward cap) and `ledger` returns the platform ledger summary.
  */
 import type { RegistryEnv } from "../registry/creation";
+import { linkNeed } from "../registry/needs-inbox";
 import { NEEDS_REVIEW_MAX_GROUPS, NeedsIntake } from "../registry/needs";
 import { PilotUsage } from "../registry/usage";
 import { PlatformControls, platformSummary } from "../payments/platform";
@@ -691,6 +692,7 @@ export async function handleReview(request: Request, env: ReviewEnv): Promise<Re
       "decide",
       "capacity",
       "needs",
+      "fulfil",
       "usage",
       "recheck",
       "payments",
@@ -717,6 +719,27 @@ export async function handleReview(request: Request, env: ReviewEnv): Promise<Re
   const now = env.NOW ?? (() => new Date());
   const reviewer = new QualityReviewer(env as RegistryEnv, env.REVIEWER_ID, now);
   try {
+    if (op === "fulfil") {
+      const ref = target(body);
+      const { fingerprint } = body;
+      if (
+        !ref ||
+        unknownFields(body, ["fingerprint", "contributionId", "version"]) ||
+        typeof fingerprint !== "string" ||
+        !/^[a-f0-9]{64}$/.test(fingerprint)
+      ) {
+        return fail(400, "invalid_request", "Provide a needs fingerprint and an exact version.");
+      }
+      const linkedOperators = await linkNeed(env.DB, fingerprint, ref, env.REVIEWER_ID, now());
+      if (!linkedOperators)
+        return fail(404, "not_found", "An active needs group and listed version are required.");
+      return reply(200, {
+        schemaVersion: "needs-fulfilment/v1",
+        linkedOperators,
+        contributionId: ref.id,
+        version: ref.version,
+      });
+    }
     if (op === "needs") return await needs(env.DB, now, body);
     if (op === "usage") {
       if (unknownFields(body, [])) return fail(400, "invalid_request", "No fields are accepted.");

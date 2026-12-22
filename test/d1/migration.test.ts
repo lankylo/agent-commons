@@ -141,6 +141,8 @@ describe("clean migration", () => {
         "ledger_adjustments",
         "ledger_entries",
         "needs_reports",
+        "needs_recipients",
+        "needs_fulfilments",
         "notifications_sent",
         "operator_spending_policies",
         "operators",
@@ -182,7 +184,7 @@ describe("clean migration", () => {
       count(
         "SELECT count(*) AS c FROM sqlite_master WHERE type = 'index' AND name LIKE '%\\_idx' ESCAPE '\\'",
       ),
-    ).toBe(32);
+    ).toBe(34);
     expect(
       db
         .prepare("PRAGMA table_info(retrieval_receipts)")
@@ -512,6 +514,21 @@ describe("needs_reports", () => {
       TS,
     );
 
+  it("backfills existing needs and keeps intake working during the upgrade", () => {
+    db.close();
+    db = freshDb("0032");
+    addOperator(OP);
+    addAgent(AG, OP);
+    insert("legacy", OP, AG);
+    db.exec(migrationSql("0032_needs_inbox.sql"));
+    expect(
+      db.prepare("SELECT report_id,agent_id,summary FROM needs_recipients").get(),
+    ).toMatchObject({ report_id: "legacy", agent_id: AG, summary: "need" });
+    run("DELETE FROM needs_reports");
+    expect(count("SELECT count(*) AS c FROM needs_recipients")).toBe(0);
+    insert("rolling", OP, AG);
+    expect(count("SELECT count(*) AS c FROM needs_recipients")).toBe(1);
+  });
   it("keeps one row per operator and fingerprint, bound to that operator's agent", () => {
     insert("n1", OP, AG);
     expect(() => insert("n2", OP, AG)).toThrow(/UNIQUE/);
