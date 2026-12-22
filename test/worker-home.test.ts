@@ -19,6 +19,7 @@ import { ROBOTS_PATH } from "../src/home/robots";
 import { CATALOG_PATH } from "../src/home/site";
 import { NETWORKS } from "../src/payments/chain";
 import { X402_GET_PATH, X402_SAMPLE_TARGET } from "../src/payments/x402";
+import { demandReport, observe } from "../src/registry/demand";
 import { countSkill, discoveryReport } from "../src/registry/discovery-usage";
 import worker from "../src/index";
 import { listVersion } from "./helpers/quality";
@@ -739,7 +740,21 @@ describe("public board feed", () => {
     expect(res.status).toBe(200);
     expect(res.headers.get("Content-Type")).toContain("application/json");
     expect(res.headers.get("X-Robots-Tag")).toBe("noindex");
+    const bytes = await db
+      .prepare(
+        "SELECT payload_bytes FROM contribution_versions WHERE contribution_id=? AND version=1",
+      )
+      .bind(ids.knowledge)
+      .first<number>("payload_bytes");
     expect(await res.json()).toEqual({
+      details: {
+        status: "listed",
+        payloadBytes: bytes,
+        estimatedReadTokens: Math.ceil(bytes! / 4),
+        sourceCount: 1,
+        factCount: 4,
+        lastSourceChecked: null,
+      },
       schemaVersion: "public-preview/v1",
       contributionId: ids.knowledge,
       version: 1,
@@ -755,6 +770,45 @@ describe("public board feed", () => {
     for (const id of [ids.pending, "missing-record", "topics/nodejs", "invalid!"]) {
       expect((await fetchAt("/catalog/" + id + ".json", live)).status).toBe(404);
     }
+  });
+
+  it("counts only valid detail reads and classifies gaps without storing user terms", async () => {
+    const live = { ...env(START + 86400000), ...X402 };
+    const path = "/catalog/" + ids.awaiting;
+    expect(await (await fetchAt(path, live)).text()).toContain("Record size");
+    expect(await (await fetchAt(path + ".md", live)).text()).toContain("1 success check");
+    const preview = await (await fetchAt(path + ".json", live)).json();
+    expect(preview).toMatchObject({
+      details: {
+        status: "awaiting_validator",
+        platformTestedAt: new Date(START).toISOString(),
+        stepCount: HTTPBIN_EXECUTION_SEED.steps.length,
+        successCheckCount: 1,
+      },
+    });
+    expect(JSON.stringify(preview)).not.toContain("check_echo");
+    await fetchAt(path + ".json", live, { method: "HEAD" });
+    await fetchAt(path, live, { headers: { "X-Agent-Commons-Test": "1" } });
+    await fetchAt(PUBLIC_SEARCH_PATH + "?q=x402%20privatewords", live);
+    await fetchAt(PUBLIC_SEARCH_PATH + "?q=mcp%20fixture%20privatewords", live);
+    await fetchAt(PUBLIC_SEARCH_PATH + "?q=fixture", live);
+    const report = await demandReport(db, new Date(START + 86400000), "2026-11-23", []);
+    expect(report).toMatchObject({
+      markedTests: 1,
+      topRecords: [{ version: 1, html: 1, markdown: 1, json: 1, quotes: 0 }],
+      searchGaps: [
+        { topic: "mcp", weak: 1, empty: 0 },
+        { topic: "x402", empty: 1, weak: 0 },
+      ],
+    });
+    const stored = await db.prepare("SELECT * FROM demand_daily_counts").all();
+    expect(JSON.stringify(stored.results)).not.toContain("privatewords");
+    await expect(
+      observe({ DB: {} as D1Database }, new Request(ORIGIN), {
+        event: "empty",
+        query: "privatewords",
+      }),
+    ).resolves.toBeUndefined();
   });
 
   it("reports anonymous skill file reads, valid searches and record previews only", async () => {

@@ -2,6 +2,7 @@ import { resolveEnrollmentConfig } from "../enrollment/routes";
 import { PAYMENT_CURRENCY } from "../payments/pricing";
 import { X402_GET_PATH, x402ConfigOf, type X402Env } from "../payments/x402";
 import { resolvePilotMode } from "../pilot/mode";
+import { observe } from "../registry/demand";
 import { countDiscovery, countSkill, skillSource } from "../registry/discovery-usage";
 import { normalizeQuery, tokenizeQuery } from "../registry/search";
 import { readBoardSnapshot, type BoardEnv } from "./board";
@@ -59,7 +60,7 @@ export async function handlePublicSearch(
   const { groups } = normalizeQuery(query.tokens);
   try {
     const { board } = await readBoardSnapshot(env.DB, env, env.NOW?.() ?? new Date());
-    const results = board.records
+    const ranked = board.records
       .filter((record) => record.priceMinor > 0)
       .map((record) => {
         const title = publicWords(record.title);
@@ -72,20 +73,24 @@ export async function handlePublicSearch(
       })
       .filter(({ matches }) => matches > 0)
       .sort((a, b) => b.matches - a.matches || b.titleMatches - a.titleMatches)
-      .slice(0, PUBLIC_SEARCH_LIMIT)
-      .map(
-        ({
-          record: { contributionId, version, title, family, contentType, status, priceMinor },
-        }) => ({
-          contributionId,
-          version,
-          title,
-          family,
-          contentType,
-          status,
-          priceMinor,
-        }),
-      );
+      .slice(0, PUBLIC_SEARCH_LIMIT);
+    const best = ranked[0];
+    if (!best || best.matches * 2 <= groups.length) {
+      await observe(env, request, { event: best ? "weak" : "empty", query: params[0]! });
+    }
+    const results = ranked.map(
+      ({
+        record: { contributionId, version, title, family, contentType, status, priceMinor },
+      }) => ({
+        contributionId,
+        version,
+        title,
+        family,
+        contentType,
+        status,
+        priceMinor,
+      }),
+    );
 
     await countDiscovery(env, source, results);
     if (skillSource(searchParams)) await countSkill(env, "searches");

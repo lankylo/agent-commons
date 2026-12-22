@@ -5,6 +5,7 @@
  * configuration value, so a mistakenly pasted secret is reported by path only. It reuses the
  * Worker's own parsers so a configuration that passes here is one the Worker accepts.
  */
+import { testWallets } from "../registry/demand";
 import { isAcceptableReviewerToken } from "../review/routes";
 import { resolveEnrollmentConfig } from "../enrollment/routes";
 import { resolveMcpHttpConfig } from "../mcp/http";
@@ -55,6 +56,7 @@ const ALLOWED_VARS = new Set([
   "ENROLLMENT_GLOBAL_LIMIT",
   "REVIEW_INTERFACE",
   "REVIEWER_ID",
+  "INTERNAL_TEST_WALLETS",
   "NEEDS_INTAKE",
   "NEEDS_INTAKE_OPERATOR_DAILY_LIMIT",
   "MCP_HTTP",
@@ -81,7 +83,7 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const BUCKET = /^[a-z0-9][a-z0-9-]{1,61}[a-z0-9]$/;
 const ON_OFF = new Set(["on", "off"]);
 const MIGRATION_FILE = /^(\d{4})_[a-z0-9_]+\.sql$/;
-const REQUIRED_MIGRATIONS = 32;
+const REQUIRED_MIGRATIONS = 33;
 
 function dropTrailingCommas(text: string): string {
   let out = "";
@@ -251,6 +253,11 @@ function canonical(v: unknown): unknown {
 function checkSettings(vars: Record<string, unknown>, phase: PilotPhase, errors: string[]): void {
   for (const key of Object.keys(vars)) {
     if (!ALLOWED_VARS.has(key)) errors.push(`vars.${key}: unknown setting`);
+  }
+  if (!testWallets(vars["INTERNAL_TEST_WALLETS"])) {
+    errors.push(
+      "vars.INTERNAL_TEST_WALLETS: expected up to 20 comma-separated public wallet addresses",
+    );
   }
   const mode = vars["PILOT_MODE"];
   if (mode !== "read-only" && mode !== "off") {

@@ -5,6 +5,7 @@
  * content type. Successful searches and full retrievals are counted per UTC day in
  * `usage_daily_counts` (migration 0012); activity before that migration is not measured.
  */
+import { demandReport } from "./demand";
 import { discoveryReport } from "./discovery-usage";
 
 export type UsageOperation = "search" | "retrieval";
@@ -60,6 +61,7 @@ export interface PilotUsageSnapshot {
     readonly retrievals: number;
     readonly recentDays: readonly PilotUsageDay[];
   };
+  readonly demand: Awaited<ReturnType<typeof demandReport>>;
   readonly discovery: Awaited<ReturnType<typeof discoveryReport>>;
   readonly byContentType: readonly PilotUsageContentType[];
   readonly notMeasured: readonly string[];
@@ -160,7 +162,7 @@ export class PilotUsage {
     private readonly now: () => Date = () => new Date(),
   ) {}
 
-  async snapshot(): Promise<PilotUsageSnapshot> {
+  async snapshot(wallets: string[] = []): Promise<PilotUsageSnapshot> {
     const now = this.now();
     const totals = await this.db.prepare(TOTALS_SQL).first<TotalsRow>();
     if (!totals) throw new Error("usage totals unavailable");
@@ -211,13 +213,15 @@ export class PilotUsage {
     const sorted = [...types.entries()].sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0));
     const byContentType = sorted.map(([, entry]) => entry);
 
+    const discovery = await discoveryReport(this.db, now, USAGE_RECENT_DAYS);
     return {
       schemaVersion: "pilot-usage/v1",
       notice:
         "Aggregate operational counts only. They contain no identities and are not proof of " +
         "demand or value.",
       generatedAt: now.toISOString(),
-      discovery: await discoveryReport(this.db, now, USAGE_RECENT_DAYS),
+      discovery,
+      demand: await demandReport(this.db, now, discovery.sinceDay, wallets),
       enrollment: {
         enrolledWallets: totals.wallets,
         operators: totals.operators,

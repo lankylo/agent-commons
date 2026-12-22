@@ -3,6 +3,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { getPlatformProxy, type PlatformProxy } from "wrangler";
+import { demandReport } from "../src/registry/demand";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { CredentialService } from "../src/identity/credentials";
 import { IdentityRepository } from "../src/identity/repository";
@@ -473,7 +474,11 @@ describe("private report inbox", () => {
       priceMinor: 10000,
       currency: "USDC",
     };
+    const notices = async () =>
+      (await demandReport(db, clock, clock.toISOString().slice(0, 10), [])).currentNotices;
+    expect(await notices()).toEqual({ recipients: 2, includedInResponse: 0, acknowledged: 0 });
     const response = await search(opA1);
+    expect(await notices()).toEqual({ recipients: 2, includedInResponse: 1, acknowledged: 0 });
     expect(response.headers.get("Cache-Control")).toContain("no-store");
     const body = (await response.json()) as { needsNotification: { noticeId: string } };
     expect(body.needsNotification).toMatchObject(match);
@@ -505,12 +510,14 @@ describe("private report inbox", () => {
     expect((await fulfil(id)).exitCode).toBe(0);
     expect(await (await search(opA1)).json()).not.toHaveProperty("needsNotification");
     expect(await (await search(opA2)).json()).toHaveProperty("needsNotification");
+    expect(await notices()).toEqual({ recipients: 3, includedInResponse: 3, acknowledged: 1 });
     const other = await fixture("Replacement inbox test");
     await listVersion(proxy.env, other);
     expect((await fulfil(other)).exitCode).toBe(0);
     expect(await (await inbox(opA1, { acknowledge: noticeId })).json()).toMatchObject({
       reports: [{ match: { contributionId: other }, acknowledged: false }],
     });
+    expect(await notices()).toEqual({ recipients: 3, includedInResponse: 1, acknowledged: 0 });
     const withdrawal = await new QualityReviewer(proxy.env, "test-reviewer").decide(
       other,
       1,

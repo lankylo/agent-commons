@@ -87,6 +87,7 @@ import { handleHome } from "./home/page";
 import { handleRobots } from "./home/robots";
 import { handlePublicSearch, PUBLIC_SEARCH_PATH, publicSearchConfigOf } from "./home/public-search";
 import { handleOnboarding, withOnboardingHint } from "./onboarding/document";
+import { observe, TEST_HEADER } from "./registry/demand";
 import { NeedsInbox } from "./registry/needs-inbox";
 import { resolvePilotMode } from "./pilot/mode";
 
@@ -344,6 +345,8 @@ async function handleSearch(request: Request, env: WorkerEnv): Promise<Response>
 
     const now = env.NOW ?? (() => new Date());
     await recordUsage(env.DB, "search", now());
+    if (!result.results.length && typeof searchInput.query === "string")
+      await observe(env, request, { event: "enrolledEmpty", query: searchInput.query });
 
     // Platform trust for the returned results, in result order. It sits beside `data`, like
     // `quality`, so the discovery response and its byte budget are unchanged.
@@ -777,6 +780,7 @@ async function anonymousRateLimit(
 
 /** The x402 MCP endpoint: each paid tool call goes through the REST paid-retrieval route. */
 function serveX402Mcp(request: Request, env: WorkerEnv): Promise<Response> {
+  const test = request.headers.get(TEST_HEADER) === "1";
   return handleX402McpHttp(request, env, {
     x402: x402ConfigOf(env).mode,
     limit: async (mcpRequest) => {
@@ -794,13 +798,18 @@ function serveX402Mcp(request: Request, env: WorkerEnv): Promise<Response> {
             const url = new URL(PUBLIC_SEARCH_PATH, request.url);
             url.searchParams.set("q", query);
             if (source) url.searchParams.set("source", source);
-            return handlePublicSearch(new Request(url), env, "mcpSearch");
+            return handlePublicSearch(
+              new Request(url, test ? { headers: { [TEST_HEADER]: "1" } } : {}),
+              env,
+              "mcpSearch",
+            );
           }
         : undefined,
     paidGet: async (body, payment, source) => {
       const headers = new Headers({ "Content-Type": "application/json" });
       const ip = request.headers.get("CF-Connecting-IP");
       if (ip !== null) headers.set("CF-Connecting-IP", ip);
+      if (test) headers.set(TEST_HEADER, "1");
       if (source) headers.set(SKILL_HEADER, source);
       if (payment !== null) headers.set("PAYMENT-SIGNATURE", payment);
       const response = await handleX402Get(
@@ -941,6 +950,7 @@ async function handleX402Get(request: Request, env: WorkerEnv): Promise<Response
 
     if (header === null) {
       await countDiscovery(env, fields.length === 0 ? "sampleQuote" : "recordQuote");
+      if (fields.length) await observe(env, request, { event: "quote", record: target });
       if (fields.length && skillRequest) await countSkill(env, "quotes");
       return offer("PAYMENT-SIGNATURE header is required");
     }
@@ -1786,7 +1796,9 @@ async function agentReply(
       if (needsNotification) {
         const headers = new Headers(init?.headers);
         headers.set("Cache-Control", "private, no-store");
-        return Response.json({ ...body, needsNotification }, { ...init, headers });
+        const response = Response.json({ ...body, needsNotification }, { ...init, headers });
+        await inbox.markIncluded([needsNotification.noticeId]);
+        return response;
       }
     } catch {
       // An optional notice must never turn a successful operation into a retry.
@@ -1832,9 +1844,12 @@ async function handleInbox(request: Request, env: WorkerEnv): Promise<Response> 
       env.NOW?.() ?? new Date(),
       pricesOf(env),
     );
-    return Response.json(await inbox.read(after, acknowledge), {
+    const page = await inbox.read(after, acknowledge);
+    const response = Response.json(page, {
       headers: { "Cache-Control": "private, no-store" },
     });
+    await inbox.markIncluded(page.reports.flatMap((r) => ("match" in r ? [r.match.noticeId] : [])));
+    return response;
   } catch {
     return httpError(500, "internal_error", "Inbox is unavailable.");
   }
@@ -1959,6 +1974,7 @@ const router = {
         },
         initialized: () => countDiscovery(workerEnv, "enrolledInit"),
         dispatch: async (toolRequest, toolEnv) => {
+          if (request.headers.get(TEST_HEADER) === "1") toolRequest.headers.set(TEST_HEADER, "1");
           const response = await worker.fetch(toolRequest, toolEnv);
           if (response.ok) await countDiscovery(workerEnv, "enrolledTool");
           return response;

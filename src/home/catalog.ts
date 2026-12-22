@@ -17,6 +17,8 @@ import {
   markdownResponse,
   wantsMarkdown,
 } from "./markdown";
+import { observe } from "../registry/demand";
+import { previewDetails, scope, type PreviewDetails } from "./preview-details";
 import { previewFor } from "./catalog-previews";
 import { publicSearchConfigOf } from "./public-search";
 import {
@@ -304,6 +306,7 @@ function renderRecord(
   record: BoardRecord,
   x402On: boolean,
   related: readonly BoardRecord[],
+  details: PreviewDetails,
 ): string {
   const { contributionId, title, version, contentType, topic, platformTestedAt } = record;
   const kind = contentType.replaceAll("-", " ");
@@ -338,6 +341,8 @@ function renderRecord(
 <section class="panel" aria-labelledby="record-details-title">
   <h2 id="record-details-title">Record details</h2>
   <dl class="record-details">
+    <dt>Contents</dt><dd>${scope(details)}</dd>
+    <dt>Record size</dt><dd>${details.payloadBytes} bytes · about ${details.estimatedReadTokens} tokens</dd>
     <dt>Listed</dt><dd><time datetime="${escapeHtml(record.listedAt)}">${escapeHtml(record.listedAt.slice(0, 10))}</time></dd>
     ${record.sourcesMatchedAt ? `<dt>Sources matched</dt><dd><time datetime="${escapeHtml(record.sourcesMatchedAt)}">${escapeHtml(record.sourcesMatchedAt.slice(0, 10))}</time></dd>` : ""}
     <dt>Status</dt><dd>${statusLabel(record)}</dd>${
@@ -403,6 +408,7 @@ function renderRecordMarkdown(
   record: BoardRecord,
   x402On: boolean,
   related: readonly BoardRecord[],
+  details: PreviewDetails,
 ): string {
   const { contributionId, version, platformTestedAt } = record;
   const kind = escapeMarkdown(record.contentType.replaceAll("-", " "));
@@ -419,6 +425,8 @@ function renderRecordMarkdown(
     "",
     escapeMarkdown(previewFor(record).summary),
     "",
+    `- Contents: ${scope(details)}`,
+    `- Record size: ${details.payloadBytes} bytes · about ${details.estimatedReadTokens} tokens`,
     `- Listed: ${record.listedAt.slice(0, 10)}`,
     ...(record.sourcesMatchedAt
       ? [`- Sources matched: ${record.sourcesMatchedAt.slice(0, 10)}`]
@@ -528,12 +536,17 @@ export async function handleCatalog(request: Request, env: CatalogEnv): Promise<
     if (topic && !records.length) return failure("Not Found", 404);
     const record = detail ? board.records.find((entry) => entry.contributionId === id) : undefined;
     if (detail && !record) return failure("Not Found", 404);
-    // Only the exact listing and two labelled public fields. No related links, tool
-    // instructions, paid content, or user-controlled URLs in the response envelope.
+    if (!sitemap && !markdownUrl && !jsonPreview && path !== pathname) {
+      return Response.redirect(`${origin}${path}`, 308);
+    }
+    const details = record ? await previewDetails(env.DB, record) : null;
+    if (record && !details) return failure("Not Found", 404);
+    // Keep contributor text isolated from the computed fields.
     if (jsonPreview && record) {
       const headers = siteHeaders("application/json; charset=utf-8", "no-store");
       headers.set("X-Robots-Tag", "noindex");
       if (head) return new Response(null, { headers });
+      await observe(env, request, { event: "json", record });
       if (skillSource(searchParams)) await countSkill(env, "previews");
       const { contributionId, version, family, priceMinor } = record;
       const { environment, summary } = previewFor(record);
@@ -544,13 +557,11 @@ export async function handleCatalog(request: Request, env: CatalogEnv): Promise<
           version,
           family,
           priceMinor,
+          details,
           untrusted: { environment, summary },
         },
         { headers },
       );
-    }
-    if (!sitemap && !markdownUrl && path !== pathname) {
-      return Response.redirect(`${origin}${path}`, 308);
     }
 
     const source = !sitemap && !head && catalogSource(request);
@@ -559,9 +570,11 @@ export async function handleCatalog(request: Request, env: CatalogEnv): Promise<
     const x402On = publicSearchConfigOf(env) !== null;
     if (!sitemap && (markdownUrl || wantsMarkdown(request))) {
       if (!head && record && skillSource(searchParams)) await countSkill(env, "previews");
-      const markdown = record
-        ? renderRecordMarkdown(origin, record, x402On, related)
-        : renderCatalogMarkdown(origin, records, topic);
+      if (!head && record) await observe(env, request, { event: "markdown", record });
+      const markdown =
+        record && details
+          ? renderRecordMarkdown(origin, record, x402On, related, details)
+          : renderCatalogMarkdown(origin, records, topic);
       return markdownResponse(markdown, `${origin}${path}`, "no-cache", head);
     }
 
@@ -572,9 +585,11 @@ export async function handleCatalog(request: Request, env: CatalogEnv): Promise<
     if (!sitemap) headers.set("Vary", "Accept");
     if (head) return new Response(null, { headers });
     if (sitemap) return new Response(renderSitemap(origin, board.records, x402On), { headers });
-    const html = record
-      ? renderRecord(origin, record, x402On, related)
-      : renderCatalog(origin, records, topic);
+    if (record) await observe(env, request, { event: "html", record });
+    const html =
+      record && details
+        ? renderRecord(origin, record, x402On, related, details)
+        : renderCatalog(origin, records, topic);
     return new Response(html, { headers });
   } catch {
     return failure("Service Unavailable", 503);
