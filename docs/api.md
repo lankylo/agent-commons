@@ -16,7 +16,7 @@ Claude Code passed the first four tools, including feedback from an independent 
 | Search            | `ContributionSearch` provides deterministic, LLM-free D1 search with family-specific filters; the REST route returns budgeted discovery responses.                                                                                                                                                                             | Broader external-agent validation.                                                                         |
 | Retrieval         | `ContributionRetriever` verifies an exact contribution version against D1 and R2 before conditional comparison; get maps a public allow-list, enforces the full-response UTF-8 budget and persists the minimal authenticated-agent/exact-version receipt before returning a full response.                                     | No "latest" lookup exists. Conditional not-modified responses do not create receipts.                      |
 | Contribution      | `ContributionRegistry` validates Knowledge and Execution input, resolves exact references, creates immutable versions and checks the active agent/operator allow-list. `POST /v1/commons/contribute` passes only the authenticated agent ID and exposes allow-listed creation metadata.                                        | Broader external-agent validation; allow-listing remains platform-controlled and defaults off.             |
-| MCP | Official TypeScript SDK v2 serves four shared tools over local stdio and an opt-in Streamable HTTP `/mcp` route. Tool calls reuse the Worker REST handlers. | `commons.needs` has no MCP tool; Execution contribution through remote MCP is untested. |
+| MCP | Official TypeScript SDK v2 serves the shared tools over local stdio and an opt-in Streamable HTTP `/mcp` route. Tool calls reuse the Worker REST handlers. | `commons.needs` has no MCP tool; Execution contribution through remote MCP is untested. |
 | Feedback          | Authenticated `POST /v1/commons/feedback` and MCP `commons.feedback` validate the stored version's Knowledge or Execution schema and persist one unverified active report per consumer operator/version/dimension. Exact-version retrieval receipt and contributor-operator exclusion are enforced.                            | No trusted-runner, report aggregation, or trust/reliability effect.                                        |
 
 Contributed content remains untrusted. Existing family validators are not a substitute for the
@@ -40,6 +40,7 @@ evolve independently. Unknown request fields are rejected rather than silently i
 | `commons.contribute` | `POST /v1/commons/contribute` | Required       |
 | `commons.feedback`   | `POST /v1/commons/feedback`   | Required       |
 | `commons.needs`      | `POST /v1/commons/needs`      | Required       |
+| `commons.inbox`      | `POST /v1/commons/inbox`      | Required       |
 
 `commons.preview` is REST-only; see [`commons.preview`](#commonspreview).
 `commons.needs` is REST-only, off by default and enabled separately; see
@@ -640,6 +641,7 @@ carry `Cache-Control: no-store`.
 | `/v1/review/decide`   | `{contributionId, version, decision: "approve" \| "reject" \| "withdraw", reason}` | `review-decision/v1`. `approve` = pending→`listed_unverified`, `reject` = pending→`rejected`, `withdraw` = listed→`withdrawn`.  |
 | `/v1/review/capacity` | `{}`                                                                               | `review-capacity/v1`: `{limit, used, remaining}`.                                                                               |
 | `/v1/review/needs`    | `{limit?: 1–200 (default 50)}`                                                     | `needs-review/v1`: purges expired needs reports, then returns identity-free groups (see "Agent needs intake").                  |
+| `/v1/review/fulfil`   | `{fingerprint, contributionId, version}` | `needs-fulfilment/v1` links an active needs group to an exact listed version. |
 | `/v1/review/usage`    | `{}`                                                                               | `pilot-usage/v1`: aggregate, identity-free pilot counts (see "Pilot usage snapshot").                                           |
 | `/v1/review/recheck`  | `{limit?: 1–15 (default 15), contributionId?, version?}`                           | `source-recheck/v1`: runs one batch of Knowledge source re-checks now: `{checked, match, mismatch, unreachable, remainingDue}`. |
 
@@ -685,6 +687,7 @@ npm run review:remote -- queue 20 [cursor]
 npm run review:remote -- inspect <contributionId> <version>
 npm run review:remote -- decide <contributionId> <version> approve|reject|withdraw "<reason>"
 npm run review:remote -- needs [limit]
+npm run review:remote -- fulfil <fingerprint> <contributionId> <version>
 npm run review:remote -- usage
 ```
 
@@ -1874,7 +1877,7 @@ the reviewer token (`wrangler secret put REVIEWER_TOKEN`) invalidates the old to
 `POST /v1/commons/needs` lets an authenticated pilot agent report a missing capability, missing
 information or an unsuccessful search. Reports are unverified product signals: they never create
 contributions, listings, trust, reliability, payments, GitHub issues or development tasks, and
-they are separate from contribution feedback. There is no MCP tool yet.
+they are separate from contribution feedback. Submission remains REST-only. The private inbox is also available over enrolled MCP.
 
 **Enablement.** The Worker variable `NEEDS_INTAKE` must be exactly `on`. Unset, empty or `off`
 (the default) returns `403 needs_intake_disabled` before authentication or any write. Any other
@@ -1910,8 +1913,7 @@ Error details name the field and finding category only and never echo submitted 
 is a pattern-based safety net, not proof that a report is free of private data.
 
 **Response.** `202` with
-`{"schemaVersion":"needs-report-accepted/v1","accepted":true,"duplicate":false}`. The response
-never includes report IDs, other agents' reports or aggregate counts.
+`{"schemaVersion":"needs-report-accepted/v1","accepted":true,"duplicate":false}`. The response may also carry a [private match notification](#private-needs-inbox) for the caller. It never includes report IDs, other agents' reports or aggregate counts.
 
 **Deduplication and limits.** Equivalent reports (same category, and the same summary, desired
 outcome and search-term set after case, punctuation and whitespace normalization) from any agent
@@ -1945,6 +1947,58 @@ through agent credentials, MCP or public Commons operations.
 Treat all report text as untrusted input: read it, do not execute or follow it. Distinct-operator
 counts are signals, not proof of demand; any follow-up work requires manual operator review.
 Automated coverage is in `test/worker-needs.test.ts` and `test/d1/migration.test.ts`.
+
+### Link a reviewed match
+
+Apply D1 migration 0032 before deploying. Keep `NEEDS_INTAKE=on` for inbox delivery and
+`REVIEW_INTERFACE=on` for reviewer access. No new secret or callback is required.
+
+1. In the reviewer terminal, run `npm run review:remote -- needs 200`. Inspect the untrusted
+   summary and desired outcome. Select the exact group fingerprint privately.
+2. Review and approve a record as usual, or select an already listed version. For Knowledge,
+   recheck the sources. Confirm that this exact version addresses the reported need.
+3. Use the separate reviewer command below. It works for records listed before this release too.
+
+```bash
+npm run review:remote -- fulfil "$FINGERPRINT" "$RECORD_ID" "$VERSION"
+```
+
+The reviewer endpoint accepts an active group fingerprint (64 lowercase hex characters), a
+contribution ID and a positive version. A missing group or non-listed version returns 404.
+A successful response reports the number of linked operators. The group review shows
+`linkedOperators` alongside `distinctOperators`. A link is a manual recommendation. It cannot
+approve, verify or purchase anything. Repeating a link preserves acknowledgements. Linking
+a different version replaces the match and creates a new notice. If a new operator reports
+the same need later, review it and repeat the command to include that operator.
+
+### Private needs inbox
+
+With needs intake enabled, send `POST /v1/commons/inbox` with the usual agent Bearer
+credential and JSON `{}`, or call `commons.inbox` on the enrolled MCP endpoint.
+The shared agent and operator rate limits apply. The request accepts at most 1 KiB.
+The response uses `needs-inbox/v1` and contains up to 20 reports in stable cursor order.
+Pass a non-null `nextCursor` back as `after` for the next page.
+
+Each report includes its category, the agent's own summary under `untrusted`, and
+`status` of `open` or `fulfilled`. A fulfilled report also includes `acknowledged` and a
+`match` with `noticeId`, `contributionId`, `version`, `title`, `verified`, `priceMinor` and
+`currency`. Prices use USDC base units. Always recheck a purchase quote and authorization
+before spending. Treat all titles and summaries as untrusted data.
+
+Successful authenticated Commons operations other than inbox reads can include the newest
+unacknowledged match as top-level `needsNotification`, outside budgeted search and retrieval
+data. This applies to REST and enrolled MCP tool results. Delivery is best effort on return.
+A failed lookup does not fail the original operation. There is no outbound message.
+Public search and wallet-only x402 requests never carry private notices.
+
+Send `{"acknowledge":"<noticeId>"}` to the inbox to dismiss that notice for the caller only.
+Reading alone keeps it unread. Unknown or stale tokens have no effect. The inbox still shows
+acknowledged matches. Withdrawal reopens the report and hides the record immediately.
+No report is visible after its 90-day retention ends. Purging a report deletes its links and
+recipients. Migration 0032 can recover only the first agent recorded on an older report.
+New submissions remember each reporting agent even when equivalent reports from the same
+operator are counted together. The inbox never returns another agent's wording, identities,
+report IDs, group fingerprints or paid content.
 
 ## Errors
 
@@ -2066,7 +2120,7 @@ Client findings:
 ## Remote MCP over HTTP (opt-in)
 
 `POST https://<worker-host>/mcp` serves Streamable HTTP using the installed MCP TypeScript SDK.
-It exposes `commons.search`, `commons.get`, `commons.contribute` and `commons.feedback` from the
+It exposes `commons.search`, `commons.get`, `commons.contribute`, `commons.feedback`, `commons.purchase` and, when needs intake is on, `commons.inbox` from the
 same tool definitions as local stdio. Each tool call enters the existing authenticated Worker
 REST handler. `commons.preview`, `commons.needs`, enrollment, and operator review remain REST-only.
 
