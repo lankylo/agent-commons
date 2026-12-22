@@ -4,6 +4,7 @@
 
 - Implement **one approved task** at a time. Do not advance to the next phase automatically.
 - Inspect only files required by the task. Prefer concise file ranges and targeted search.
+- If the optional [CodeGraph trial](docs/codegraph.md) is already set up, use `npm run graph -- sync` before tracing a change across modules. Start with `callers` or `impact` for a named symbol. Confirm results against source, SQL migrations and tests. Fall back to Git search if absent or stale. Keep private checkouts out of the graph.
 - Use TypeScript and Cloudflare Workers/D1/R2 as recorded in `project.md`; use other dependencies only with justification.
 - Keep production code LLM-free for deterministic operations. Claude/Anthropic API is **development-only**.
 - Keep new commercial seed payloads in a separate private checkout. Use synthetic fixtures for public tests. Never copy private seed bodies into this repository, PRs, or logs.

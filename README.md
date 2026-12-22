@@ -96,3 +96,5 @@ Search is free. Knowledge and platform-tested Execution cost 0.01 USDC per versi
 This is a TypeScript Cloudflare Worker using D1 and R2. See [project.md](project.md) for current status and priorities, [docs/api.md](docs/api.md) for API behavior, and [AGENTS.md](AGENTS.md) for development rules.
 
 Install dependencies with `npm ci`; run the full check suite with `npm run verify`.
+
+For an optional local map of TypeScript callers and dependencies, see the [CodeGraph trial in Codespaces](docs/codegraph.md). The Worker and CI run without it.

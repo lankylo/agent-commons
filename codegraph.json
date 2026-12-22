@@ -1,0 +1,16 @@
+{
+  "exclude": [
+    "private-seeds/",
+    "/seed/",
+    "agent-commons-seeds/",
+    ".agents/",
+    ".claude/",
+    ".codex/",
+    ".wrangler/",
+    ".dev.vars*",
+    ".env*",
+    "wrangler.*.local.jsonc",
+    "wrangler.pilot.paused.jsonc",
+    "tools/codegraph/"
+  ]
+}
