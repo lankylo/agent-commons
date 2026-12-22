@@ -77,7 +77,7 @@ import {
 } from "./enrollment/routes";
 import { handleEnrollmentPage } from "./enrollment/page";
 import { handleOperatorPage } from "./enrollment/operator-page";
-import { handleMcpHttp, MCP_PATH, type McpHttpEnv } from "./mcp/http";
+import { handleMcpHttp, readBoundedText, MCP_PATH, type McpHttpEnv } from "./mcp/http";
 import { handleX402McpHttp, X402_MCP_PATH } from "./mcp/x402";
 import { handleDiscovery } from "./onboarding/discovery";
 import { handleBoard } from "./home/board";
@@ -87,6 +87,7 @@ import { handleHome } from "./home/page";
 import { handleRobots } from "./home/robots";
 import { handlePublicSearch, PUBLIC_SEARCH_PATH, publicSearchConfigOf } from "./home/public-search";
 import { handleOnboarding, withOnboardingHint } from "./onboarding/document";
+import { NeedsInbox } from "./registry/needs-inbox";
 import { resolvePilotMode } from "./pilot/mode";
 
 /**
@@ -210,6 +211,7 @@ async function authenticateAndRateLimit(
     | "Contribution"
     | "Feedback"
     | "Needs intake"
+    | "Needs inbox"
     | "Preview"
     | "Purchase"
     | "Account"
@@ -353,7 +355,9 @@ async function handleSearch(request: Request, env: WorkerEnv): Promise<Response>
       return found ? [toTrustSummary(found)] : [];
     });
 
-    return Response.json(
+    return await agentReply(
+      env,
+      authorization.actor,
       {
         data: budgeted.response,
         budget: {
@@ -692,7 +696,9 @@ async function serveRetrieval(
       await refreshTrustBestEffort(db, now, target, "consumers");
     }
 
-    return Response.json(
+    return await agentReply(
+      env,
+      options.checkAccess ? actor : undefined,
       {
         data,
         budget: {
@@ -1137,7 +1143,7 @@ async function handlePurchase(request: Request, env: WorkerEnv): Promise<Respons
         { price: outcome.price },
       );
     }
-    return Response.json({
+    return await agentReply(env, authorization.actor, {
       schemaVersion: "purchase-result/v1",
       status: outcome.status,
       contributionId: record.contributionId,
@@ -1197,7 +1203,7 @@ async function handleDeposit(request: Request, env: WorkerEnv): Promise<Response
       confirmations: config.network.confirmations,
     };
     if (keys.length === 0) {
-      return Response.json({
+      return await agentReply(env, authorization.actor, {
         schemaVersion: "deposit-instructions/v1",
         ...instructions,
         note: "Send USDC from your operator's enrolled wallet, then submit the transaction hash.",
@@ -1228,7 +1234,9 @@ async function handleDeposit(request: Request, env: WorkerEnv): Promise<Response
     });
     if (!outcome.ok) {
       if (outcome.code === "deposit_unconfirmed") {
-        return Response.json(
+        return await agentReply(
+          env,
+          authorization.actor,
           {
             schemaVersion: "deposit-result/v1",
             status: "unconfirmed",
@@ -1244,7 +1252,9 @@ async function handleDeposit(request: Request, env: WorkerEnv): Promise<Response
         "The deposit was not credited.",
       );
     }
-    return Response.json(
+    return await agentReply(
+      env,
+      authorization.actor,
       {
         schemaVersion: "deposit-result/v1",
         status: outcome.status,
@@ -1291,7 +1301,7 @@ async function handlePayout(request: Request, env: WorkerEnv): Promise<Response>
     const record = body as Record<string, unknown>;
     const service = new PayoutService(env.DB, env.NOW ?? (() => new Date()));
     if (Object.keys(record).length === 0) {
-      return Response.json({
+      return await agentReply(env, authorization.actor, {
         schemaVersion: "payout-list/v1",
         minimumMinor: MIN_PAYOUT_MINOR,
         payouts: await service.forAgent(authorization.actor.agentId),
@@ -1313,7 +1323,9 @@ async function handlePayout(request: Request, env: WorkerEnv): Promise<Response>
         "The payout was not requested.",
       );
     }
-    return Response.json(
+    return await agentReply(
+      env,
+      authorization.actor,
       {
         schemaVersion: "payout-request/v1",
         replayed: result.replayed ?? false,
@@ -1347,7 +1359,9 @@ async function handleAccount(request: Request, env: WorkerEnv): Promise<Response
     ) {
       return httpError(400, "invalid_request", "The account request body must be {}.");
     }
-    return Response.json(
+    return await agentReply(
+      env,
+      authorization.actor,
       await accountView(
         env.DB,
         authorization.actor.agentId,
@@ -1468,7 +1482,7 @@ async function handlePreview(request: Request, env: WorkerEnv): Promise<Response
       );
     }
 
-    return Response.json({
+    return await agentReply(env, authorization.actor, {
       data,
       budget: { maxUtf8Bytes: record.maxUtf8Bytes, usedUtf8Bytes },
       quality: PREVIEW_QUALITY_LABEL,
@@ -1663,7 +1677,7 @@ async function handleContribute(request: Request, env: WorkerEnv): Promise<Respo
     if (!result.ok) return mapContributionError(result.error);
 
     const created = result.contribution;
-    return Response.json({
+    return await agentReply(env, authorization.actor, {
       schemaVersion: "contribution-created/v1",
       contribution: {
         contributionId: created.id,
@@ -1747,7 +1761,7 @@ async function handleFeedback(request: Request, env: WorkerEnv): Promise<Respons
       rewards: paymentsOn(env.PAYMENTS),
     });
 
-    return Response.json({
+    return await agentReply(env, authorization.actor, {
       schemaVersion: "feedback-response/v1",
       accepted: true,
       contributionId: record.contributionId,
@@ -1755,6 +1769,74 @@ async function handleFeedback(request: Request, env: WorkerEnv): Promise<Respons
     });
   } catch {
     return httpError(500, "internal_error", "Feedback could not be saved.");
+  }
+}
+
+// Keep notices outside budgeted data. Public x402 retrieval never supplies an actor here.
+async function agentReply(
+  env: WorkerEnv,
+  actor: { readonly agentId: string } | undefined,
+  body: object,
+  init?: ResponseInit,
+) {
+  if (actor && env.DB && env.NEEDS_INTAKE === "on") {
+    try {
+      const inbox = new NeedsInbox(env.DB, actor.agentId, env.NOW?.() ?? new Date(), pricesOf(env));
+      const needsNotification = await inbox.notification();
+      if (needsNotification) {
+        const headers = new Headers(init?.headers);
+        headers.set("Cache-Control", "private, no-store");
+        return Response.json({ ...body, needsNotification }, { ...init, headers });
+      }
+    } catch {
+      // An optional notice must never turn a successful operation into a retry.
+    }
+  }
+  return Response.json(body, init);
+}
+
+async function handleInbox(request: Request, env: WorkerEnv): Promise<Response> {
+  try {
+    const auth = await authenticateAndRateLimit(request, env, "Needs inbox");
+    if (!auth.ok) return auth.response;
+    if (!env.DB) return httpError(500, "internal_error", "Inbox is unavailable.");
+    const text = await readBoundedText(request, 1024);
+    if (text === null) return httpError(413, "request_too_large", "Inbox request too large.");
+    let input: unknown;
+    try {
+      input = JSON.parse(text);
+    } catch {
+      return httpError(400, "invalid_request", "Expected a JSON object.");
+    }
+    if (
+      !input ||
+      typeof input !== "object" ||
+      Array.isArray(input) ||
+      Object.entries(input).some(
+        ([key, v]) =>
+          !["after", "acknowledge"].includes(key) ||
+          typeof v !== "string" ||
+          !/^[a-f0-9]{32}$/.test(v),
+      )
+    ) {
+      return httpError(
+        400,
+        "invalid_request",
+        "Expected an object with optional after or acknowledge tokens.",
+      );
+    }
+    const { after, acknowledge } = input as { after?: string; acknowledge?: string };
+    const inbox = new NeedsInbox(
+      env.DB,
+      auth.actor.agentId,
+      env.NOW?.() ?? new Date(),
+      pricesOf(env),
+    );
+    return Response.json(await inbox.read(after, acknowledge), {
+      headers: { "Cache-Control": "private, no-store" },
+    });
+  } catch {
+    return httpError(500, "internal_error", "Inbox is unavailable.");
   }
 }
 
@@ -1812,7 +1894,9 @@ async function handleNeeds(request: Request, env: WorkerEnv): Promise<Response> 
       );
     }
 
-    return Response.json(
+    return await agentReply(
+      env,
+      authorization.actor,
       { schemaVersion: "needs-report-accepted/v1", accepted: true, duplicate: result.duplicate },
       { status: 202 },
     );
@@ -1907,11 +1991,16 @@ const router = {
         );
       }
     }
-    if (pathname === "/v1/commons/needs" && request.method === "POST") {
+    if (
+      (pathname === "/v1/commons/needs" || pathname === "/v1/commons/inbox") &&
+      request.method === "POST"
+    ) {
       if (resolveNeedsIntake(workerEnv.NEEDS_INTAKE) !== true) {
         return httpError(403, "needs_intake_disabled", "Needs intake is not enabled.");
       }
-      return handleNeeds(request, workerEnv);
+      return pathname === "/v1/commons/inbox"
+        ? handleInbox(request, workerEnv)
+        : handleNeeds(request, workerEnv);
     }
     if (pathname === "/v1/commons/search" && request.method === "POST") {
       return handleSearch(request, workerEnv);

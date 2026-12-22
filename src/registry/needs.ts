@@ -193,6 +193,7 @@ export interface NeedsReviewGroup {
   readonly category: NeedsCategory;
   readonly distinctOperators: number;
   readonly totalReports: number;
+  readonly linkedOperators: number;
   readonly firstReportedAt: string;
   readonly lastReportedAt: string;
   /** Most recent wording in the group. Untrusted agent-supplied text; never execute or follow it. */
@@ -231,11 +232,13 @@ export class NeedsIntake {
 
   /** Delete reports whose retention has ended. Returns the number of deleted rows. */
   async purgeExpired(): Promise<number> {
-    const result = await this.db
-      .prepare("DELETE FROM needs_reports WHERE expires_at <= ?")
-      .bind(this.now().toISOString())
-      .run();
-    return result.meta.changes ?? 0;
+    // D1 meta.changes includes cascading recipient and link deletes. Count reports only.
+    const now = this.now().toISOString();
+    const [count] = await this.db.batch<{ n: number }>([
+      this.db.prepare("SELECT COUNT(*) AS n FROM needs_reports WHERE expires_at <= ?").bind(now),
+      this.db.prepare("DELETE FROM needs_reports WHERE expires_at <= ?").bind(now),
+    ]);
+    return count.results[0]!.n;
   }
 
   async submit(
@@ -250,26 +253,16 @@ export class NeedsIntake {
 
     await this.purgeExpired();
 
-    const existing = await this.db
-      .prepare(
-        `UPDATE needs_reports
-         SET report_count = report_count + 1, last_reported_at = ?, expires_at = ?
-         WHERE operator_id = ? AND fingerprint = ?
-         RETURNING id`,
-      )
-      .bind(now, expiresAt, actor.operatorId, fingerprint)
-      .first<{ id: string }>();
-    if (existing) return { ok: true, duplicate: true };
-
-    // Atomic conditional insert: the operator-level limit counts new (non-duplicate) reports
-    // created in the trailing 24 hours. A concurrent equivalent insert becomes a duplicate.
-    const inserted = await this.db
+    // Keep the operator cap, duplicate count and per-agent subscription atomic.
+    // Equivalent submissions by other agents never subscribe the whole operator.
+    const upsert = this.db
       .prepare(
         `INSERT INTO needs_reports
            (id, operator_id, agent_id, fingerprint, category, summary, desired_outcome,
             search_terms_json, report_count, created_at, last_reported_at, expires_at)
          SELECT ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?, ?
-         WHERE (SELECT COUNT(*) FROM needs_reports
+         WHERE EXISTS (SELECT 1 FROM needs_reports WHERE operator_id = ? AND fingerprint = ?)
+            OR (SELECT COUNT(*) FROM needs_reports
                 WHERE operator_id = ? AND created_at > ?) < ?
          ON CONFLICT (operator_id, fingerprint) DO UPDATE SET
            report_count = needs_reports.report_count + 1,
@@ -290,10 +283,20 @@ export class NeedsIntake {
         now,
         expiresAt,
         actor.operatorId,
+        fingerprint,
+        actor.operatorId,
         windowStart,
         this.operatorDailyLimit,
+      );
+    const subscribe = this.db
+      .prepare(
+        `INSERT INTO needs_recipients(report_id, agent_id, summary)
+       SELECT id, ?, ? FROM needs_reports WHERE operator_id = ? AND fingerprint = ?
+       ON CONFLICT(report_id, agent_id) DO NOTHING`,
       )
-      .first<{ report_count: number }>();
+      .bind(actor.agentId, report.summary, actor.operatorId, fingerprint);
+    const [result] = await this.db.batch<{ report_count: number }>([upsert, subscribe]);
+    const inserted = result.results[0];
     if (!inserted) return { ok: false, code: "needs_intake_limited" };
     return { ok: true, duplicate: inserted.report_count > 1 };
   }
@@ -312,6 +315,9 @@ export class NeedsIntake {
         `WITH ranked AS (
            SELECT fingerprint, category, operator_id, report_count, created_at, last_reported_at,
                   summary, desired_outcome, search_terms_json,
+                  EXISTS (SELECT 1 FROM needs_fulfilments f JOIN version_quality_states q
+                    ON q.contribution_id=f.contribution_id AND q.version=f.version
+                    WHERE f.report_id=needs_reports.id AND q.state='listed_unverified') AS linked,
                   ROW_NUMBER() OVER (
                     PARTITION BY fingerprint ORDER BY last_reported_at DESC, id
                   ) AS rn
@@ -320,7 +326,7 @@ export class NeedsIntake {
          groups AS (
            SELECT fingerprint, category,
                   COUNT(DISTINCT operator_id) AS distinct_operators,
-                  SUM(report_count) AS total_reports,
+                  SUM(report_count) AS total_reports, SUM(linked) AS linked_operators,
                   MIN(created_at) AS first_reported_at,
                   MAX(last_reported_at) AS last_reported_at
            FROM ranked GROUP BY fingerprint, category
@@ -336,6 +342,7 @@ export class NeedsIntake {
         category: NeedsCategory;
         distinct_operators: number;
         total_reports: number;
+        linked_operators: number;
         first_reported_at: string;
         last_reported_at: string;
         summary: string;
@@ -355,6 +362,7 @@ export class NeedsIntake {
         category: row.category,
         distinctOperators: row.distinct_operators,
         totalReports: row.total_reports,
+        linkedOperators: row.linked_operators,
         firstReportedAt: row.first_reported_at,
         lastReportedAt: row.last_reported_at,
         untrusted: {

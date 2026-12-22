@@ -29,7 +29,7 @@ import { resolvePaymentsMode } from "../payments/provider";
 import {
   DISCOVERY_PATH,
   HEALTH_PATH,
-  MCP_TOOLS,
+  enrolledTools,
   ONBOARDING_ALIAS_PATH,
   ONBOARDING_PATH,
   type OnboardingEnv,
@@ -89,9 +89,17 @@ export function renderDiscovery(origin: string, chainId: number, env: Onboarding
     },
     auth: { type: "bearer", header: "Authorization", format: "Bearer <credential>" },
     mcp: mcpOn
-      ? { url: `${origin}${MCP_PATH}`, transport: "streamable-http", tools: [...MCP_TOOLS] }
+      ? {
+          url: `${origin}${MCP_PATH}`,
+          transport: "streamable-http",
+          tools: enrolledTools(env.NEEDS_INTAKE === "on"),
+        }
       : null,
-    rest: { baseUrl: `${origin}/v1/commons`, needsIntake: env.NEEDS_INTAKE === "on" },
+    rest: {
+      baseUrl: `${origin}/v1/commons`,
+      needsIntake: env.NEEDS_INTAKE === "on",
+      ...(env.NEEDS_INTAKE === "on" ? { inbox: origin + "/v1/commons/inbox" } : {}),
+    },
     publicSearch: x402On
       ? {
           url: `${origin}${PUBLIC_SEARCH_PATH}`,

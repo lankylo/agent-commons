@@ -6,7 +6,11 @@ import { getPlatformProxy, type PlatformProxy } from "wrangler";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { CredentialService } from "../src/identity/credentials";
 import { IdentityRepository } from "../src/identity/repository";
-import type { RegistryEnv } from "../src/registry/creation";
+import { HTTPBIN_KNOWLEDGE_SEED } from "../src/seed/httpbin";
+import { runRemoteReview } from "../src/review/client";
+import { listVersion } from "./helpers/quality";
+import { QualityReviewer } from "../src/registry/quality-review";
+import { ContributionRegistry, type RegistryEnv } from "../src/registry/creation";
 import {
   NeedsIntake,
   NEEDS_RETENTION_DAYS,
@@ -386,5 +390,173 @@ describe("needs intake deduplication, limits and review", () => {
     const error = await errorOf(response);
     expect(error.code).toBe("internal_error");
     expect(JSON.stringify(error)).not.toContain("secret internal detail");
+  });
+});
+
+describe("private report inbox", () => {
+  const reviewerToken = "test-only-Reviewer-Token-0123456789abcdefghijKLMNOP";
+  const inbox = (actor: Actor | null = opA1, body: unknown = {}) =>
+    call(body, { actor, op: "inbox", env: { PAYMENTS: "sandbox" } });
+  const search = (actor: Actor, env: Record<string, unknown> = {}) =>
+    call(
+      { query: "httpbin", maxUtf8Bytes: 16000 },
+      { op: "search", actor, env: { PAYMENTS: "sandbox", ...env } },
+    );
+  async function fixture(title: string) {
+    await db
+      .prepare("UPDATE operators SET contribution_allow_listed=1 WHERE id=?")
+      .bind(opC.operatorId)
+      .run();
+    const r = await new ContributionRegistry(proxy.env, { now: () => clock }).createContribution(
+      opC.agentId as never,
+      { ...HTTPBIN_KNOWLEDGE_SEED, title },
+    );
+    if (!r.ok) throw new Error(r.error.code);
+    return r.contribution.id;
+  }
+  async function fulfil(id: string, version = "1", fingerprint?: string) {
+    return runRemoteReview(
+      ["fulfil", fingerprint ?? (await needsFingerprint(REPORT as never)), id, version],
+      { baseUrl: "https://example.com", token: reviewerToken },
+      (async (input: URL | RequestInfo, init?: RequestInit) =>
+        worker.fetch(new Request(input, init), {
+          DB: db,
+          CONTENT_BUCKET: proxy.env.CONTENT_BUCKET,
+          REVIEW_INTERFACE: "on",
+          REVIEWER_TOKEN: reviewerToken,
+          REVIEWER_ID: "inbox-test",
+          NOW: () => clock,
+        })) as typeof fetch,
+    );
+  }
+  it("requires a credential, strict fields, bounded input, intake and the shared rate limit", async () => {
+    expect((await inbox(null)).status).toBe(401);
+    for (const data of [
+      { agentId: opA1.agentId },
+      { operatorId: opA1.operatorId },
+      { after: 42 },
+      { acknowledge: "bad" },
+      [],
+    ]) {
+      expect((await inbox(opA1, data)).status).toBe(400);
+    }
+    expect((await inbox(opA1, { after: "x".repeat(1200) })).status).toBe(413);
+    expect((await call({}, { op: "inbox", env: { NEEDS_INTAKE: "off" } })).status).toBe(403);
+    expect((await call({}, { op: "inbox", env: { RATE_LIMIT_AGENT_LIMIT: 1 } })).status).toBe(429);
+  });
+
+  it("links only live groups to exact listed versions and notifies just the reporters", async () => {
+    await call(REPORT);
+    await call(REPORT, { actor: opB });
+    expect(await (await inbox()).json()).toMatchObject({ reports: [{ status: "open" }] });
+    const id = await fixture("Private inbox test");
+    expect((await fulfil(id)).exitCode).not.toBe(0);
+    await listVersion(proxy.env, id);
+    expect((await fulfil(id, "2")).exitCode).not.toBe(0);
+    expect((await fulfil(id, "1", "a".repeat(64))).exitCode).not.toBe(0);
+    expect((await fulfil(id, "1", "invalid")).exitCode).toBe(2);
+    const result = await fulfil(id);
+    expect(result.exitCode).toBe(0);
+    expect(JSON.parse(result.stdout)).toMatchObject({
+      linkedOperators: 2,
+      contributionId: id,
+      version: 1,
+    });
+    expect(
+      (await new NeedsIntake(db, { now: () => clock }).review()).groups[0]?.linkedOperators,
+    ).toBe(2);
+    const match = {
+      contributionId: id,
+      version: 1,
+      title: "Private inbox test",
+      verified: false,
+      priceMinor: 10000,
+      currency: "USDC",
+    };
+    const response = await search(opA1);
+    expect(response.headers.get("Cache-Control")).toContain("no-store");
+    const body = (await response.json()) as { needsNotification: { noticeId: string } };
+    expect(body.needsNotification).toMatchObject(match);
+    expect(Object.keys(body.needsNotification).sort()).toEqual(
+      [...Object.keys(match), "noticeId"].sort(),
+    );
+    const { noticeId } = body.needsNotification;
+    expect(await (await inbox(opA2, { acknowledge: noticeId })).json()).toMatchObject({
+      reports: [],
+    });
+    expect(await (await search(opA2)).json()).not.toHaveProperty("needsNotification");
+    expect(await (await search(opB)).json()).toHaveProperty("needsNotification");
+    expect(await (await search(opA1, { NEEDS_INTAKE: "off" })).json()).not.toHaveProperty(
+      "needsNotification",
+    );
+    // Only after submitting the same need is the operator's second agent a recipient.
+    expect(
+      await (await call(REPORT, { actor: opA2, env: { PAYMENTS: "sandbox" } })).json(),
+    ).toMatchObject({ duplicate: true, needsNotification: match });
+    const view = await inbox();
+    expect(view.headers.get("Cache-Control")).toContain("no-store");
+    const data = await view.json();
+    expect(data).toMatchObject({ reports: [{ status: "fulfilled", match, acknowledged: false }] });
+    expect(JSON.stringify(data)).not.toContain(opA1.agentId);
+    expect(JSON.stringify(data)).not.toContain("sources");
+    expect(await (await inbox(opA1, { acknowledge: noticeId })).json()).toMatchObject({
+      reports: [{ acknowledged: true }],
+    });
+    expect((await fulfil(id)).exitCode).toBe(0);
+    expect(await (await search(opA1)).json()).not.toHaveProperty("needsNotification");
+    expect(await (await search(opA2)).json()).toHaveProperty("needsNotification");
+    const other = await fixture("Replacement inbox test");
+    await listVersion(proxy.env, other);
+    expect((await fulfil(other)).exitCode).toBe(0);
+    expect(await (await inbox(opA1, { acknowledge: noticeId })).json()).toMatchObject({
+      reports: [{ match: { contributionId: other }, acknowledged: false }],
+    });
+    const withdrawal = await new QualityReviewer(proxy.env, "test-reviewer").decide(
+      other,
+      1,
+      "withdrawn",
+      "fixture retired",
+    );
+    expect(withdrawal.ok).toBe(true);
+    expect(await (await search(opA1)).json()).not.toHaveProperty("needsNotification");
+    const open = await (await inbox()).json();
+    expect(open).toMatchObject({ reports: [{ status: "open" }] });
+    expect(JSON.stringify(open)).not.toContain(other);
+    expect((await fulfil(other)).exitCode).not.toBe(0);
+  });
+
+  it("filters expired rows before purge and cascades deletion", async () => {
+    await call(REPORT);
+    const id = await fixture("Expiry inbox test");
+    await listVersion(proxy.env, id);
+    expect((await fulfil(id)).exitCode).toBe(0);
+    await db.prepare("UPDATE needs_reports SET expires_at=?").bind(clock.toISOString()).run();
+    expect(await (await inbox()).json()).toMatchObject({ reports: [] });
+    expect(await (await search(opA1)).json()).not.toHaveProperty("needsNotification");
+    expect((await fulfil(id)).exitCode).not.toBe(0);
+    await new NeedsIntake(db, { now: () => clock }).purgeExpired();
+    for (const table of ["needs_fulfilments", "needs_recipients"]) {
+      expect(await db.prepare("SELECT 1 FROM " + table).first()).toBeNull();
+    }
+  });
+  it("paginates the caller's reports and isolates optional lookup failures", async () => {
+    for (let i = 0; i < 21; i++)
+      await call(
+        { ...REPORT, summary: "Missing fixture " + i },
+        { env: { NEEDS_INTAKE_OPERATOR_DAILY_LIMIT: 30 } },
+      );
+    const first = (await (await inbox()).json()) as { reports: unknown[]; nextCursor: string };
+    expect(first.reports).toHaveLength(20);
+    const last = (await (await inbox(opA1, { after: first.nextCursor })).json()) as typeof first;
+    expect(last.reports).toHaveLength(1);
+    expect(last.nextCursor).toBeNull();
+    expect(new Set([...first.reports, ...last.reports].map((x) => JSON.stringify(x))).size).toBe(
+      21,
+    );
+    const broken = { DB: failingDb("needs_recipients") };
+    const ok = await search(opA1, broken);
+    expect(ok.status).toBe(200);
+    expect(await ok.json()).not.toHaveProperty("needsNotification");
+    expect((await call({}, { op: "inbox", env: broken })).status).toBe(500);
   });
 });

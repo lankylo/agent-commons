@@ -1,3 +1,5 @@
+import { NeedsIntake } from "../src/registry/needs";
+import { linkNeed } from "../src/registry/needs-inbox";
 import { execFileSync } from "node:child_process";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -615,4 +617,48 @@ describe("remote Streamable HTTP MCP endpoint", () => {
       await invalid.close();
     }
   });
+});
+
+it("surfaces private matches in enrolled MCP calls and supports acknowledgement", async () => {
+  const actor = await createAgent();
+  const bindings = env({ NEEDS_INTAKE: "on" });
+  const client = await connect(actor.token, bindings);
+  try {
+    expect((await client.listTools()).tools.map((t) => t.name)).toContain("commons.inbox");
+    const result = await call(client, "commons.contribute", {
+      contribution: { ...HTTPBIN_KNOWLEDGE_SEED, title: "Inbox transport fixture" },
+    });
+    const id = (structured(result).contribution as Payload).contributionId as string;
+    await listVersion(proxy.env, id);
+    const posted = await worker.fetch(
+      new Request("https://" + HOST + "/v1/commons/needs", {
+        method: "POST",
+        headers: { Authorization: "Bearer " + actor.token },
+        body: JSON.stringify({
+          category: "missing_information",
+          summary: "Need a header parsing example",
+          desiredOutcome: "A record with known header examples",
+        }),
+      }),
+      bindings,
+    );
+    expect(posted.status).toBe(202);
+    const group = (await new NeedsIntake(db, { now: () => clock }).review()).groups[0]!;
+    await linkNeed(db, group.fingerprint, { id, version: 1 }, "test-reviewer", clock);
+    const args = { query: "fixture", maxUtf8Bytes: 8000 };
+    const search = structured(await call(client, "commons.search", args));
+    const notice = search.needsNotification as Payload;
+    expect(notice).toMatchObject({ contributionId: id, version: 1 });
+    const response = structured(
+      await call(client, "commons.inbox", { acknowledge: notice.noticeId }),
+    );
+    expect(response).toMatchObject({
+      reports: [{ acknowledged: true, match: { contributionId: id } }],
+    });
+    expect(structured(await call(client, "commons.search", args))).not.toHaveProperty(
+      "needsNotification",
+    );
+  } finally {
+    await client.close();
+  }
 });

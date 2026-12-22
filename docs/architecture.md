@@ -54,8 +54,8 @@ Derived from `project.md` Section 3:
 | Component | Responsibility | Code | Status |
 |---|---|---|---|
 | Worker shell | Routing, `/health`, onboarding pointers on 401s, cron dispatch | `src/index.ts` | Implemented |
-| REST interface | `/v1/commons/{search,get,preview,contribute,feedback,needs,purchase,account,deposit,payout}`; machine-readable errors | `src/index.ts` | Implemented |
-| MCP interface | Remote streamable-HTTP `/mcp` (opt-in, `MCP_HTTP`) and local stdio. Tools `commons.search`, `commons.get`, `commons.contribute`, `commons.feedback`, `commons.purchase`; server instructions say when to call each | `src/mcp/` | Implemented |
+| REST interface | `/v1/commons/{search,get,preview,contribute,feedback,needs,inbox,purchase,account,deposit,payout}`; machine-readable errors | `src/index.ts` | Implemented |
+| MCP interface | Remote streamable-HTTP `/mcp` (opt-in, `MCP_HTTP`) and local stdio. Tools `commons.search`, `commons.get`, `commons.contribute`, `commons.feedback`, `commons.purchase` and optional `commons.inbox`. Server instructions say when to call each | `src/mcp/` | Implemented |
 | Identity | Operators, agents bound to one operator, hashed per-agent credentials | `src/identity/` | Implemented |
 | Wallet enrollment | Sign-In with Ethereum (EIP-4361) to create an operator, agent and credential; credential rotation; wallet-signed operator actions (spending policy, suspension, payout approval) | `src/enrollment/` | Implemented |
 | Rate limiting | D1 fixed-window counters per agent and per operator; fails closed | `src/rate-limit.ts` | Implemented |
@@ -177,6 +177,10 @@ Types live in `src/identity/types.ts` and `src/registry/envelope.ts`; tables in 
 - **Agent**: bound to exactly one operator via a required, immutable `operatorId`. Agents receive their earnings but hold no legal accountability and cannot set payout destinations.
 - **ActorRef** (`agentId` + `operatorId`) is carried on contributions, receipts, feedback, purchases and ledger entries. Unknown agents or agents without an operator cannot act.
 - `sameOperator` drives feedback independence, earning eligibility and Sybil checks.
+
+### Needs fulfilment
+- The reviewer chooses an active needs fingerprint and an exact listed version. D1 links only current reports. The inbox resolves each match against current listing state, trust and pricing. Expiry and withdrawal are enforced on every read.
+- Each reporting agent has a private recipient row. Acknowledgement belongs to that agent and link. Optional notifications are attached to successful authenticated responses outside the data budget. Public x402, anonymous search and owner Telegram notifications are separate.
 
 ### Envelope
 - `family` is a mandatory discriminator: `knowledge` | `execution`. Each family has its own schema and validator (`knowledge.ts`, `execution.ts`); they never share required fields (Knowledge has no steps).

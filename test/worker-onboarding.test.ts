@@ -74,6 +74,16 @@ describe("agent onboarding document", () => {
     const full = await (await fetchAt(ONBOARDING_PATH, enabled)).text();
     expect(full).toContain(`${ORIGIN}/mcp`);
     expect(full).toContain(`${ORIGIN}/v1/commons/needs`);
+    expect(full).toContain("commons.inbox");
+    expect(basic).not.toContain("commons.inbox");
+    const discovered = await (await fetchAt(DISCOVERY_PATH, enabled)).json();
+    expect(discovered).toMatchObject({
+      rest: { inbox: ORIGIN + "/v1/commons/inbox" },
+      mcp: { tools: expect.arrayContaining(["commons.inbox"]) },
+    });
+    expect(await (await fetchAt(DISCOVERY_PATH, { ...ENROLL, ...MCP })).text()).not.toContain(
+      "commons.inbox",
+    );
   });
 
   it("gives ready-to-paste client config only when MCP is on", async () => {

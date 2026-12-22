@@ -150,7 +150,7 @@ const decisionCount = async (id: string) =>
 const decide = (id: string, decision: string, reason: unknown = "reviewed", version = 1) =>
   review("decide", { contributionId: id, version, decision, reason });
 
-const OPS = ["queue", "inspect", "decide", "capacity", "needs", "usage"];
+const OPS = ["fulfil", "queue", "inspect", "decide", "capacity", "needs", "usage"];
 
 describe("remote review: enablement and configuration", () => {
   it("is disabled by default and when off: 404 for every op, no storage access", async () => {

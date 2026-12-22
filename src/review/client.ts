@@ -21,6 +21,7 @@ export const REMOTE_REVIEW_USAGE = `Usage (environment: COMMONS_REVIEW_URL, COMM
   inspect <contributionId> <version>
   decide <contributionId> <version> <approve|reject|withdraw> <reason>
   needs [limit]
+  fulfil <fingerprint> <contributionId> <version>
   usage
   recheck [limit]
   recheck <contributionId> <version>
@@ -138,6 +139,15 @@ function parse(argv: readonly string[]): ParsedCommand | null {
     case "inspect":
       return a && Number.isSafeInteger(version) && c === undefined
         ? { op: "inspect", body: { contributionId: a, version } }
+        : null;
+    case "fulfil":
+      return a &&
+        /^[a-f0-9]{64}$/.test(a) &&
+        b &&
+        Number.isSafeInteger(Number(c)) &&
+        Number(c) > 0 &&
+        d === undefined
+        ? { op: "fulfil", body: { fingerprint: a, contributionId: b, version: Number(c) } }
         : null;
     case "decide":
       return a && Number.isSafeInteger(version) && c && d
