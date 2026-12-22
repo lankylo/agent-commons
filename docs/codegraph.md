@@ -18,7 +18,17 @@ The trial refreshes the index and checks its status. It compares the locations o
 
 ## What to look for
 
-On the original public checkout at `c21a20d`, the graph covered 171 files including 166 TypeScript files. The two lookups agreed on 13 call sites in 10 functions. The caller listing used 575 UTF-8 bytes and `git grep -n -p -F 'agentReply('` with the file path used 1,790. These are output sizes for one lookup. They do not measure tokens, total task cost or time saved. Counts will change as the code changes.
+On the original public checkout at `c21a20d`, the graph covered 171 files including 166 TypeScript files. CodeGraph and Git search agreed on 13 direct calls to `agentReply` in 10 functions. The following measurements cover the command output only, with colors off and the `o200k_base` tokenizer.
+
+| Caller lookup | UTF-8 bytes | Tokens |
+| --- | ---: | ---: |
+| `git grep -n -p -F 'agentReply(' -- src/index.ts` | 1,790 | 438 |
+| `git grep -n -F 'agentReply(' -- src/index.ts` (no function context) | 824 | 209 |
+| `node tools/codegraph/run.mjs callers agentReply` | 575 | 168 |
+
+The trial compares byte counts. The one-off token measurement used `js-tiktoken` 1.0.21 outside this repo. These figures exclude tool definitions, prompts and follow-up reads. They cannot predict total task cost. Counts will change as the code changes.
+
+As an independent spot check, we compared CodeGraph's caller locations with direct identifier calls in the TypeScript syntax tree for nine symbols. All 41 sites appeared. CodeGraph also returned six import locations. A reported caller can therefore be a file that imports a symbol. Check the source for indirect calls.
 
 For pricing, check for `src/home/board.ts`, `src/index.ts` and `test/worker-payments.test.ts`. Follow the price through functions that receive it as an argument. Look separately for hard-coded amounts in SQL, configuration and user-facing text. The graph did not index the D1 migrations.
 
