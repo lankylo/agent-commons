@@ -1974,6 +1974,7 @@ const router = {
         },
         initialized: () => countDiscovery(workerEnv, "enrolledInit"),
         dispatch: async (toolRequest, toolEnv) => {
+          if (request.headers.get(TEST_HEADER) === "1") toolRequest.headers.set(TEST_HEADER, "1");
           const response = await worker.fetch(toolRequest, toolEnv);
           if (response.ok) await countDiscovery(workerEnv, "enrolledTool");
           return response;

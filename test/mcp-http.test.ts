@@ -120,10 +120,17 @@ function recordingFetch(bindings: unknown, seen: Request[] = []) {
 async function connect(
   token: string | undefined,
   bindings: unknown = env(),
-  options: { modern?: boolean; seen?: Request[] } = {},
+  options: { modern?: boolean; seen?: Request[]; testTraffic?: boolean } = {},
 ): Promise<Client> {
   const transport = new StreamableHTTPClientTransport(new URL(MCP_URL), {
-    requestInit: token ? { headers: { Authorization: `Bearer ${token}` } } : undefined,
+    requestInit: token
+      ? {
+          headers: {
+            Authorization: `Bearer ${token}`,
+            ...(options.testTraffic ? { "X-Agent-Commons-Test": "1" } : {}),
+          },
+        }
+      : undefined,
     fetch: recordingFetch(bindings, options.seen),
   });
   const client = new Client(
@@ -321,6 +328,27 @@ describe("remote Streamable HTTP MCP endpoint", () => {
     } finally {
       await client.close();
       await consumerClient.close();
+    }
+  });
+
+  it("separates marked empty enrolled searches over MCP", async () => {
+    const agent = await createAgent();
+    const client = await connect(agent.token, env(), { testTraffic: true });
+    try {
+      const response = await call(client, "commons.search", {
+        query: "x402unmatched",
+        maxUtf8Bytes: 16000,
+      });
+      expect(response.isError).toBeUndefined();
+      expect(
+        await db
+          .prepare(
+            "SELECT count FROM demand_daily_counts WHERE event='enrolledEmpty' AND topic='other' AND test=1",
+          )
+          .first("count"),
+      ).toBe(1);
+    } finally {
+      await client.close();
     }
   });
 

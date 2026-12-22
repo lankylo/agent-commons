@@ -40,8 +40,12 @@ export async function previewDetails(db: D1Database, record: BoardRecord) {
 
 export type PreviewDetails = NonNullable<Awaited<ReturnType<typeof previewDetails>>>;
 
+function countLabel(count: number | null, label: string) {
+  return count === null ? "" : `${count} ${label}${count === 1 ? "" : "s"}`;
+}
+
 export function scope(details: PreviewDetails) {
   return "sourceCount" in details
-    ? `${details.factCount} facts · ${details.sourceCount} source references`
-    : `${details.stepCount} steps · ${details.successCheckCount} success checks`;
+    ? `${countLabel(details.factCount, "fact")} · ${countLabel(details.sourceCount, "source reference")}`
+    : `${countLabel(details.stepCount, "step")} · ${countLabel(details.successCheckCount, "success check")}`;
 }

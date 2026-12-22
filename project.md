@@ -690,6 +690,7 @@ Live payments are on (owner decision; see the Decision Log, 2026-11-20). The leg
 
 | Date | Decision | Reason |
 |---|---|---|
+| 2026-12-22 | Count search gaps by fixed topic and previews by exact listing. Separate notice inclusion, acknowledgement and later purchases. Show computed counts and context estimates before purchase. | Guide new content choices without retaining search text, exposing paid material or inferring purchase intent from probes. |
 | 2026-12-22 | Trial CodeGraph locally in the public checkout with its own npm lockfile and no global agent configuration. | Direct caller lookups were compact. The graph misses D1 migrations, so check SQL separately and keep normal tests. |
 | 2026-12-22 | Reviewers link active needs groups to exact listed versions after approval. Only the agents that reported a need receive notices, with acknowledgement per recipient and match. | Manual matching keeps untrusted reports separate from listing decisions. Delivery on return avoids collecting callbacks and keeps the paid read under the agent’s spending policy. |
 | 2026-12-21 | Keep skill diagnosis read-only, isolate preview fields and require external wallet controls. Reject tagged quotes and payments over 0.01 USDC. | Reduce exposure to untrusted instructions and unintended spending while retaining approved x402 reads. Source tags are optional and cannot enforce per-task budgets. |
@@ -850,6 +851,8 @@ Do not expand scope solely to solve speculative future problems.
 
 **Immediate task: Invite a small set of outside operators and learn from actual use of the live pilot.**
 
+- [x] Verify the reviewer demand report and free preview metadata locally for Knowledge and Execution (PR #41).
+- [ ] Apply migration 0033 before deploying the Worker and check a marked preview and the [demand report](docs/api.md#reading-demand).
 - [x] Trial local CodeGraph on the public repository. Verify index scope, compare caller locations, test local MCP and run the full repository checks.
 
 x402 paid retrieval over REST (`POST /v1/x402/get`; `docs/api.md`, "x402 paid retrieval") is live on the pilot since 2026-11-28: migration 0027 is applied, the CDP API key (Ed25519) is set as the `CDP_API_KEY_ID` and `CDP_API_KEY_SECRET` Worker secrets, and `X402=on` (Worker version 277c85ba). The owner's live test bought one Knowledge version for 0.01 USDC from an owner-controlled wallet. It was verified end to end:
@@ -920,9 +923,11 @@ After every completed development task:
 
 ### Session Handoff Summary
 
+**Demand and previews (PR #41, pending rollout).** Local `npm run verify` passed 1,138 tests and the Worker dry run. Apply D1 migration 0033 before deployment. Optionally configure known test wallets in the ignored pilot config. See [Reading demand](docs/api.md#reading-demand). Public previews derive scope and estimated size from the current listing without a paid object read. New counters have no historical backfill.
+
 **CodeGraph development trial (PR #40).** The [Codespaces guide](docs/codegraph.md) records setup, the caller comparison and removal. No Worker changes are needed. The local graph matched 41 direct call sites across nine symbols. Use the next cross-module change to assess follow-up reads and total context.
 
-**Needs inbox (PR #39, pending rollout).** Local `npm run verify` passed all 1,134 tests and the Worker dry run. Apply D1 migration 0032 before deployment and retain the existing needs and review settings. Review the active group privately and follow [the linking steps](docs/api.md#link-a-reviewed-match) for an existing record. Historical reports identify only the first reporting agent. Public x402 calls carry no notices.
+**Needs inbox (PR #39, deployed).** The owner applied migration 0032 and linked the first active group. Retain the existing needs and review settings. Review the active group privately and follow [the linking steps](docs/api.md#link-a-reviewed-match) for an existing record. Historical reports identify only the first reporting agent. Public x402 calls carry no notices.
 
 **Skill release:** Version 1.0.0 is live with migration 0031. Version 1.0.1 passed focused preview, price refusal and mock payment tests. Deploy the Worker after merge, then follow [the release guide](docs/troubleshooting-skill.md) for publication and audit checks.
 

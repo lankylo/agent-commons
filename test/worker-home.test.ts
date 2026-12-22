@@ -776,7 +776,7 @@ describe("public board feed", () => {
     const live = { ...env(START + 86400000), ...X402 };
     const path = "/catalog/" + ids.awaiting;
     expect(await (await fetchAt(path, live)).text()).toContain("Record size");
-    expect(await (await fetchAt(path + ".md", live)).text()).toContain("success checks");
+    expect(await (await fetchAt(path + ".md", live)).text()).toContain("1 success check");
     const preview = await (await fetchAt(path + ".json", live)).json();
     expect(preview).toMatchObject({
       details: {
