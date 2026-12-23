@@ -88,6 +88,7 @@ import { handleRobots } from "./home/robots";
 import { handlePublicSearch, PUBLIC_SEARCH_PATH, publicSearchConfigOf } from "./home/public-search";
 import { handleOnboarding, withOnboardingHint } from "./onboarding/document";
 import { observe, TEST_HEADER } from "./registry/demand";
+import { handleSellerFile, type SellerEnv } from "./onboarding/sellers";
 import { NeedsInbox } from "./registry/needs-inbox";
 import { resolvePilotMode } from "./pilot/mode";
 
@@ -103,7 +104,7 @@ interface McpPrecharge {
   used: boolean;
 }
 
-interface WorkerEnv extends ReviewEnv, EnrollmentEnv, McpHttpEnv, X402Env {
+interface WorkerEnv extends ReviewEnv, EnrollmentEnv, McpHttpEnv, X402Env, SellerEnv {
   readonly [MCP_PRECHARGE]?: McpPrecharge;
   readonly DB?: D1Database;
   readonly CONTENT_BUCKET?: R2Bucket;
@@ -1942,6 +1943,8 @@ const router = {
     if (operatorPage) return operatorPage;
     const onboarding = handleOnboarding(request, workerEnv);
     if (onboarding) return onboarding;
+    const sellerFile = handleSellerFile(request, workerEnv);
+    if (sellerFile) return sellerFile;
     const discovery = await handleDiscovery(request, workerEnv);
     if (discovery) return discovery;
     const home = handleHome(request, workerEnv, resolvePilotMode(workerEnv.PILOT_MODE) === "off");

@@ -1,4 +1,6 @@
 import { describe, expect, it } from "vitest";
+import { X402_DESCRIPTION, X402_SAMPLE_TARGET, X402_OUTPUT_SCHEMA } from "../src/payments/x402";
+import { INDEX_PROOF_PATH, ALALANET_PROOF_PATH, PAYCHECK_PATH } from "../src/onboarding/sellers";
 import worker from "../src/index";
 import { DISCOVERY_PATH, ONBOARDING_ALIAS_PATH, ONBOARDING_PATH } from "../src/onboarding/document";
 
@@ -189,6 +191,66 @@ describe("public discovery documents", () => {
     CDP_API_KEY_SECRET: "private-marker",
     REVIEWER_TOKEN,
   };
+  it("serves only the public proof bytes on the canonical origin, with HEAD and no caching", async () => {
+    const configured = {
+      ...live,
+      INDEX402_PUBLIC_PROOF: "sha256:" + "a".repeat(64),
+      ALALANET_PUBLIC_PROOF: "line:alalanet-verification=public-123",
+      PAYCHECK_DECLARATION: "on",
+    };
+    for (const [path, value] of [
+      [INDEX_PROOF_PATH, "a".repeat(64)],
+      [ALALANET_PROOF_PATH, "alalanet-verification=public-123"],
+      [
+        PAYCHECK_PATH,
+        JSON.stringify({
+          payTo: [live.DEPOSIT_ADDRESS],
+          requests: { "/v1/x402/get": { method: "POST", body: X402_SAMPLE_TARGET } },
+        }),
+      ],
+    ]) {
+      expect((await fetchAt(path, live)).status).toBe(404);
+      expect((await fetchAt(path, configured, undefined, "alias.example")).status).toBe(404);
+      const get = await fetchAt(path, configured);
+      expect(get.status).toBe(200);
+      expect(get.headers.get("Content-Type")).toContain(
+        path === PAYCHECK_PATH ? "application/json" : "text/plain",
+      );
+      expect(get.headers.get("Cache-Control")).toBe("no-store");
+      expect(await get.text()).toBe(value);
+      const head = await fetchAt(path, configured, { method: "HEAD" });
+      expect(head.status).toBe(200);
+      expect(await head.text()).toBe("");
+      expect((await post(path, configured)).status).toBe(405);
+    }
+  });
+  it("fails closed on invalid proofs and suppresses paid test details when unavailable", async () => {
+    for (const proof of [
+      "b".repeat(64),
+      REVIEWER_TOKEN,
+      "line:test\nother",
+      "sha256:short",
+      "line:Bearer abc",
+    ]) {
+      expect(
+        (await fetchAt(INDEX_PROOF_PATH, { ...live, INDEX402_PUBLIC_PROOF: proof })).status,
+      ).toBe(404);
+      expect(
+        (await fetchAt(ALALANET_PROOF_PATH, { ...live, ALALANET_PUBLIC_PROOF: proof })).status,
+      ).toBe(404);
+    }
+    for (const disabled of [
+      { PILOT_MODE: "read-only" },
+      { X402: "off" },
+      { DEPOSITS: "base-sepolia" },
+      { DEPOSIT_ADDRESS: "bad" },
+      { ENROLLMENT: "off" },
+    ]) {
+      expect(
+        (await fetchAt(PAYCHECK_PATH, { ...live, PAYCHECK_DECLARATION: "on", ...disabled })).status,
+      ).toBe(404);
+    }
+  });
   const paid = [
     "/openapi.json",
     "/.well-known/api-catalog",
@@ -285,6 +347,9 @@ describe("public discovery documents", () => {
           method: "POST",
           resource: ORIGIN + "/v1/x402/get",
           network: "eip155:8453",
+          description: X402_DESCRIPTION,
+          inputExample: X402_SAMPLE_TARGET,
+          outputSchema: X402_OUTPUT_SCHEMA,
           inputSchema: { required: ["contributionId", "version", "maxUtf8Bytes"] },
         },
       ],

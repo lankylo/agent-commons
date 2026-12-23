@@ -48,6 +48,8 @@
   // crons for new-item alerts every 15 minutes; the daily cron also sends a summary.
   // Optional INTERNAL_TEST_WALLETS in vars is a comma-separated list of public addresses.
   // Set it in the ignored local copy only. It filters reviewer demand statistics only.
+  // Optional public proof values from npm run sellers -- prepare go in the ignored
+  // local copy only. See docs/seller-discovery.md. Never set a 402 Index editing token.
   "vars": {
     // Initial deployment: contributions and feedback closed; enrollment, review, needs closed.
     "PILOT_MODE": "read-only",

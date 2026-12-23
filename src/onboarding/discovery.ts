@@ -24,7 +24,14 @@ import {
 } from "../payments/pricing";
 import { SETTLEMENT_HOLD_DAYS } from "../payments/settlement";
 import { X402_MCP_PATH } from "../mcp/x402";
-import { X402_GET_PATH, X402_VERSION, X402_TARGET_SCHEMA } from "../payments/x402";
+import {
+  X402_GET_PATH,
+  X402_VERSION,
+  X402_TARGET_SCHEMA,
+  X402_DESCRIPTION,
+  X402_OUTPUT_SCHEMA,
+  X402_SAMPLE_TARGET,
+} from "../payments/x402";
 import { resolvePaymentsMode } from "../payments/provider";
 import {
   DISCOVERY_PATH,
@@ -238,8 +245,9 @@ function describeService(path: string, origin: string, env: OnboardingEnv) {
           currency: "USDC",
           decimals: 6,
           inputSchema: X402_TARGET_SCHEMA,
-          description:
-            "Send an unsigned record request for the live price. Inspect PAYMENT-REQUIRED before signing.",
+          description: X402_DESCRIPTION,
+          inputExample: X402_SAMPLE_TARGET,
+          outputSchema: X402_OUTPUT_SCHEMA,
         },
       ],
       mcp: mcp ? origin + X402_MCP_PATH : null,

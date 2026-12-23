@@ -12,6 +12,7 @@
     "needs:review:local": "node --import tsx scripts/review-needs-local.ts",
     "versions:review:local": "node --import tsx scripts/review-versions-local.ts",
     "review:remote": "node --import tsx scripts/review-remote.ts",
+    "sellers": "node --import tsx scripts/sellers-cli.ts",
     "format": "prettier --write \"src/**/*.ts\" \"scripts/**/*.ts\" \"test/**/*.ts\" \"*.{json,jsonc,mjs}\" \".github/workflows/*.yml\"",
     "format:check": "prettier --check \"src/**/*.ts\" \"scripts/**/*.ts\" \"test/**/*.ts\" \"*.{json,jsonc,mjs}\" \".github/workflows/*.yml\"",
     "lint": "eslint src test --max-warnings=0",

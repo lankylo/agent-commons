@@ -5,6 +5,7 @@
  * configuration value, so a mistakenly pasted secret is reported by path only. It reuses the
  * Worker's own parsers so a configuration that passes here is one the Worker accepts.
  */
+import { indexHash, alalanetLine } from "../onboarding/sellers";
 import { testWallets } from "../registry/demand";
 import { isAcceptableReviewerToken } from "../review/routes";
 import { resolveEnrollmentConfig } from "../enrollment/routes";
@@ -57,6 +58,9 @@ const ALLOWED_VARS = new Set([
   "REVIEW_INTERFACE",
   "REVIEWER_ID",
   "INTERNAL_TEST_WALLETS",
+  "INDEX402_PUBLIC_PROOF",
+  "ALALANET_PUBLIC_PROOF",
+  "PAYCHECK_DECLARATION",
   "NEEDS_INTAKE",
   "NEEDS_INTAKE_OPERATOR_DAILY_LIMIT",
   "MCP_HTTP",
@@ -254,6 +258,21 @@ function checkSettings(vars: Record<string, unknown>, phase: PilotPhase, errors:
   for (const key of Object.keys(vars)) {
     if (!ALLOWED_VARS.has(key)) errors.push(`vars.${key}: unknown setting`);
   }
+  if (vars.INDEX402_PUBLIC_PROOF !== undefined && !indexHash(vars.INDEX402_PUBLIC_PROOF))
+    errors.push("vars.INDEX402_PUBLIC_PROOF: expected the labelled public hash from seller setup");
+  if (vars.ALALANET_PUBLIC_PROOF !== undefined && !alalanetLine(vars.ALALANET_PUBLIC_PROOF))
+    errors.push("vars.ALALANET_PUBLIC_PROOF: expected the labelled public challenge line");
+  if (
+    vars.PAYCHECK_DECLARATION !== undefined &&
+    vars.PAYCHECK_DECLARATION !== "on" &&
+    vars.PAYCHECK_DECLARATION !== "off"
+  )
+    errors.push("vars.PAYCHECK_DECLARATION: expected on or off");
+  if (
+    vars.PAYCHECK_DECLARATION === "on" &&
+    (vars.X402 !== "on" || vars.DEPOSITS !== "base" || vars.ENROLLMENT !== "on")
+  )
+    errors.push("vars.PAYCHECK_DECLARATION: requires Base mainnet, x402 and enrollment");
   if (!testWallets(vars["INTERNAL_TEST_WALLETS"])) {
     errors.push(
       "vars.INTERNAL_TEST_WALLETS: expected up to 20 comma-separated public wallet addresses",
