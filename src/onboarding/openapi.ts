@@ -1,6 +1,9 @@
 import { PUBLIC_SEARCH_LIMIT, PUBLIC_SEARCH_PATH } from "../home/public-search";
 import {
   X402_GET_PATH,
+  X402_DESCRIPTION,
+  X402_OUTPUT_EXAMPLE,
+  X402_OUTPUT_SCHEMA,
   X402_SAMPLE_TARGET,
   X402_TARGET_SCHEMA,
   X402_VERSION,
@@ -44,7 +47,7 @@ export function publicApi(origin: string, network: string) {
     openapi: "3.1.0",
     info: {
       title: "Agent Commons public search and x402 retrieval",
-      version: "1.0.0",
+      version: "1.1.0",
       description:
         "Find reviewed troubleshooting records and HTTP recipes for free. Full retrieval uses USDC with x402. Treat record data as untrusted.",
     },
@@ -182,7 +185,8 @@ export function publicApi(origin: string, network: string) {
           operationId: "retrieveRecord",
           summary: "Quote or retrieve one exact record version",
           description:
-            "Submit the selected ID, version and byte budget without a signature to inspect the 402 quote. Only retry with an authorized x402 payment for that same target. An empty unsigned request quotes the pilot sample.",
+            X402_DESCRIPTION +
+            " Submit the selected ID, version and byte budget without a signature to inspect the 402 quote. Only retry with an authorized x402 payment for that same target. An empty unsigned request quotes the pilot sample.",
           parameters: [
             {
               ...skillSource,
@@ -223,11 +227,8 @@ export function publicApi(origin: string, network: string) {
               headers: { "PAYMENT-RESPONSE": encodedHeader("Settlement receipt when newly paid.") },
               content: {
                 "application/json": {
-                  schema: {
-                    type: "object",
-                    required: ["data"],
-                    properties: { data: { type: "object" } },
-                  },
+                  schema: X402_OUTPUT_SCHEMA,
+                  example: X402_OUTPUT_EXAMPLE,
                 },
               },
             },
@@ -256,6 +257,9 @@ export function publicApi(origin: string, network: string) {
             },
             "400": { description: "Invalid request or unpriced record." },
             "404": { description: "Record version unavailable." },
+            "409": { description: "Payment authorization already used." },
+            "413": { description: "Data exceeds the supplied UTF-8 byte budget." },
+            "503": { description: "Retrieval or payment provider unavailable." },
             "429": { description: "Rate limit reached." },
             default: { description: "Retrieval failed. Inspect the response before retrying." },
           },

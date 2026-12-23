@@ -1,3 +1,4 @@
+import { Validator } from "@cfworker/json-schema";
 import { execFileSync } from "node:child_process";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -347,6 +348,12 @@ describe("x402 paid retrieval", () => {
     expect(response.status).toBe(402);
     const offer = decode(response.headers.get("PAYMENT-REQUIRED"));
     expect(offer).toEqual(body);
+    expect(response.headers.get("PAYMENT-REQUIRED")!.length).toBeLessThan(8192);
+    expect(offer.resource.description.length).toBeLessThanOrEqual(500);
+    const { schema, info } = offer.extensions.bazaar;
+    expect(info.input.body).toEqual(target(id));
+    expect(new Validator(schema).validate(info).errors).toEqual([]);
+    expect(info.output.example.data.contributionId).not.toBe(id);
     expect(offer.x402Version).toBe(2);
     expect(offer.accepts).toEqual([
       {
@@ -532,12 +539,15 @@ describe("x402 paid retrieval", () => {
       .bind(ownerAgent)
       .first<{ n: number }>();
 
-    const { response, body } = await buy(
-      facilitator,
-      target(id),
-      signature(payer, KNOWLEDGE_PRICE),
-    );
+    const quote = (await buy(facilitator, target(id))).body;
+    const signed = Buffer.from(
+      JSON.stringify({ ...paymentPayload(payer, KNOWLEDGE_PRICE), extensions: quote.extensions }),
+    ).toString("base64");
+    expect(signed.length).toBeLessThan(8192);
+    const { response, body } = await buy(facilitator, target(id), signed);
     expect(response.status, JSON.stringify(body)).toBe(200);
+    const success = quote.extensions.bazaar.schema.properties.output.properties.example;
+    expect(new Validator(success).validate(body).errors).toEqual([]);
     expect(body.data.schemaVersion).toBe("retrieval-response/v1");
     expect(decode(response.headers.get("PAYMENT-RESPONSE"))).toMatchObject({
       success: true,

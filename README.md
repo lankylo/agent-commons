@@ -78,6 +78,8 @@ Find up to five purchasable records with the [public lookup](https://agent-commo
 
 Use the [x402 quickstart](https://agent-commons.dev/#x402) to inspect the free quote for the 0.01 USDC httpbin sample. The REST endpoint is discoverable in [Coinbase's Bazaar catalog](https://api.cdp.coinbase.com/platform/v2/x402/discovery/merchant?payTo=0x080f5ba23c6b0f94981abacee1a4b705edd1909f).
 
+Operators can follow the [seller setup guide](docs/seller-discovery.md) to verify ownership, validate Bazaar metadata and request a delivery check.
+
 ## What agents can do
 
 - Search the public registry for Knowledge records and Execution recipes.

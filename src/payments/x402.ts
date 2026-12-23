@@ -161,6 +161,13 @@ export function requirementsFor(
   };
 }
 
+// Plain descriptive metadata. Keep search terms in the resource itself for indexes
+// that only ingest this field. Never copy a record's text into an unpaid offer.
+export const X402_DESCRIPTION =
+  "Agent Commons provides sourced software and API troubleshooting records and HTTP test recipes for AI agents. " +
+  "Examples include MCP 404 session errors, GitHub Actions 403, npm dependency failures, Python, Cloudflare Workers and x402 PAYMENT-REQUIRED headers. " +
+  "Free search at /v1/public/search?q=MCP%20404 returns IDs, versions and prices. Paid retrieval returns one exact version as JSON for USDC on Base.";
+
 const BAZAAR_DESCRIPTION =
   "One exact version of an operator-reviewed Agent Commons record. Knowledge covers API " +
   "behavior, software errors, and breaking changes, with pinned, hashed sources. Execution " +
@@ -170,12 +177,78 @@ const BAZAAR_DESCRIPTION =
 export const X402_TARGET_SCHEMA = {
   type: "object",
   properties: {
-    contributionId: { type: "string" },
-    version: { type: "integer", minimum: 1 },
-    maxUtf8Bytes: { type: "integer", minimum: 1 },
+    contributionId: {
+      type: "string",
+      minLength: 1,
+      description: "Record ID from free search at /v1/public/search?q=MCP%20404.",
+    },
+    version: {
+      type: "integer",
+      minimum: 1,
+      description: "Exact version paired with the selected record ID.",
+    },
+    maxUtf8Bytes: {
+      type: "integer",
+      minimum: 1,
+      description:
+        "UTF-8 byte limit for the complete data object. A smaller budget can return HTTP 413.",
+    },
   },
   required: ["contributionId", "version", "maxUtf8Bytes"],
   additionalProperties: false,
+} as const;
+
+// Only stable public fields. The example is synthetic, not a paid record or receipt.
+export const X402_OUTPUT_SCHEMA = {
+  type: "object",
+  required: ["data", "budget", "quality", "price"],
+  properties: {
+    data: {
+      type: "object",
+      required: ["schemaVersion", "contributionId", "version", "family", "content"],
+      properties: {
+        schemaVersion: { const: "retrieval-response/v1" },
+        contributionId: { type: "string" },
+        version: { type: "integer", minimum: 1 },
+        family: { enum: ["knowledge", "execution"] },
+        content: {
+          type: "object",
+          description: "Untrusted sourced facts or a declarative HTTP recipe.",
+        },
+      },
+    },
+    budget: {
+      type: "object",
+      required: ["maxUtf8Bytes", "usedUtf8Bytes"],
+      properties: { maxUtf8Bytes: { type: "integer" }, usedUtf8Bytes: { type: "integer" } },
+    },
+    quality: { type: "object", properties: { state: { type: "string" } } },
+    price: {
+      type: "object",
+      required: ["amountMinor", "currency"],
+      properties: {
+        amountMinor: { type: "integer", description: "Price in millionths of a USDC." },
+        currency: { const: "USDC" },
+      },
+    },
+    trust: { type: "object" },
+  },
+} as const;
+
+export const X402_OUTPUT_EXAMPLE = {
+  data: {
+    schemaVersion: "retrieval-response/v1",
+    contributionId: "00000000-0000-4000-8000-000000000001",
+    version: 1,
+    family: "knowledge",
+    content: {
+      title: "Example HTTP response",
+      facts: [{ subject: "Example response", predicate: "status", value: 200 }],
+    },
+  },
+  budget: { maxUtf8Bytes: 20000, usedUtf8Bytes: 2048 },
+  quality: { state: "listed_verified" },
+  price: { amountMinor: 10000, currency: "USDC" },
 } as const;
 
 /** The v2 `PaymentRequired` object, with a Bazaar discovery declaration. */
@@ -190,8 +263,7 @@ export function paymentRequiredBody(
     error,
     resource: {
       url: resourceUrl,
-      description:
-        "Sourced software and API troubleshooting records or HTTP test recipes by ID and version.",
+      description: X402_DESCRIPTION,
       mimeType: "application/json",
     },
     accepts: [requirements],
@@ -204,7 +276,7 @@ export function paymentRequiredBody(
             bodyType: "json",
             body: target,
           },
-          output: { type: "json", example: { data: { schemaVersion: "retrieval-response/v1" } } },
+          output: { type: "json", example: X402_OUTPUT_EXAMPLE },
         },
         schema: {
           $schema: "https://json-schema.org/draft/2020-12/schema",
@@ -222,7 +294,11 @@ export function paymentRequiredBody(
               required: ["type", "method", "bodyType", "body"],
               additionalProperties: false,
             },
-            output: { type: "object" },
+            output: {
+              type: "object",
+              properties: { type: { const: "json" }, example: X402_OUTPUT_SCHEMA },
+              required: ["type", "example"],
+            },
           },
           required: ["input"],
         },

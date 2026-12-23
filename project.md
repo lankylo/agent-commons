@@ -690,6 +690,7 @@ Live payments are on (owner decision; see the Decision Log, 2026-11-20). The leg
 
 | Date | Decision | Reason |
 |---|---|---|
+| 2026-12-23 | Share the paid retrieval contract across Bazaar and public discovery. Serve optional seller files only on the canonical HTTPS origin. Keep the 402 Index editing token in private operator storage. | Directories can inspect a realistic request and synthetic response without reading paid records. Operators can prove ownership and request an independent delivery check without changing settlement. |
 | 2026-12-22 | Count search gaps by fixed topic and previews by exact listing. Separate notice inclusion, acknowledgement and later purchases. Show computed counts and context estimates before purchase. | Guide new content choices without retaining search text, exposing paid material or inferring purchase intent from probes. |
 | 2026-12-22 | Trial CodeGraph locally in the public checkout with its own npm lockfile and no global agent configuration. | Direct caller lookups were compact. The graph misses D1 migrations, so check SQL separately and keep normal tests. |
 | 2026-12-22 | Reviewers link active needs groups to exact listed versions after approval. Only the agents that reported a need receive notices, with acknowledgement per recipient and match. | Manual matching keeps untrusted reports separate from listing decisions. Delivery on return avoids collecting callbacks and keeps the paid read under the agent’s spending policy. |
@@ -852,7 +853,10 @@ Do not expand scope solely to solve speculative future problems.
 **Immediate task: Invite a small set of outside operators and learn from actual use of the live pilot.**
 
 - [x] Verify the reviewer demand report and free preview metadata locally for Knowledge and Execution (PR #41).
-- [ ] Apply migration 0033 before deploying the Worker and check a marked preview and the [demand report](docs/api.md#reading-demand).
+- [x] Apply migration 0033 and deploy the preview and demand changes (PR #41).
+- [x] Verify the Bazaar schemas, optional seller routes and operator tooling with synthetic data (PR #42).
+- [ ] Follow the [seller setup guide](docs/seller-discovery.md) after merge. Prepare the two claims, deploy once, verify ownership, validate Coinbase and request the independent Lumière PayCheck recheck.
+- [ ] Check the catalog after the next eligible settlement and separate evaluations from independent purchases in the [demand report](docs/api.md#reading-demand).
 - [x] Trial local CodeGraph on the public repository. Verify index scope, compare caller locations, test local MCP and run the full repository checks.
 
 x402 paid retrieval over REST (`POST /v1/x402/get`; `docs/api.md`, "x402 paid retrieval") is live on the pilot since 2026-11-28: migration 0027 is applied, the CDP API key (Ed25519) is set as the `CDP_API_KEY_ID` and `CDP_API_KEY_SECRET` Worker secrets, and `X402=on` (Worker version 277c85ba). The owner's live test bought one Knowledge version for 0.01 USDC from an owner-controlled wallet. It was verified end to end:
@@ -923,7 +927,9 @@ After every completed development task:
 
 ### Session Handoff Summary
 
-**Demand and previews (PR #41, pending rollout).** Local `npm run verify` passed 1,138 tests and the Worker dry run. Apply D1 migration 0033 before deployment. Optionally configure known test wallets in the ignored pilot config. See [Reading demand](docs/api.md#reading-demand). Public previews derive scope and estimated size from the current listing without a paid object read. New counters have no historical backfill.
+**Seller discovery (PR #42, pending rollout).** GitHub Validate passed all 1,143 tests and the Worker dry run. Use the [operator guide](docs/seller-discovery.md) from the public Codespace when ready to deploy within the 72-hour 402 Index claim window. Keep the editing token out of Git and Cloudflare. No migration or pricing change. The Worker cannot directly change Agentic Market service fields or guarantee a paid recheck.
+
+**Demand and previews (PR #41, deployed).** The owner applied migration 0033 and checked the live preview. Optionally configure known test wallets in the ignored pilot config. See [Reading demand](docs/api.md#reading-demand). Public previews derive scope and estimated size from the current listing without a paid object read. New counters have no historical backfill.
 
 **CodeGraph development trial (PR #40).** The [Codespaces guide](docs/codegraph.md) records setup, the caller comparison and removal. No Worker changes are needed. The local graph matched 41 direct call sites across nine symbols. Use the next cross-module change to assess follow-up reads and total context.
 

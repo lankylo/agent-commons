@@ -67,6 +67,32 @@ const OPEN = {
 };
 
 describe("pilot preflight", () => {
+  it("accepts public seller proofs but rejects bare credentials and invalid declarations", () => {
+    const hash = "a".repeat(64);
+    expect(
+      run(
+        config({
+          vars: {
+            ...OPEN,
+            INDEX402_PUBLIC_PROOF: "sha256:" + hash,
+            ALALANET_PUBLIC_PROOF: "line:alalanet-test=public",
+          },
+        }),
+        "pilot",
+      ).errors,
+    ).toEqual([]);
+    for (const vars of [
+      { INDEX402_PUBLIC_PROOF: hash },
+      { ALALANET_PUBLIC_PROOF: TOKEN },
+      { PAYCHECK_DECLARATION: "on" },
+      { PAYCHECK_DECLARATION: "yes" },
+    ]) {
+      const result = run(config({ vars }));
+      expect(result.ok).toBe(false);
+      expect(result.errors.join()).not.toContain(hash);
+      expect(result.errors.join()).not.toContain(TOKEN);
+    }
+  });
   it("rejects the committed template for placeholders only, with disabled settings", () => {
     const r = run(template);
     expect(r.ok).toBe(false);
