@@ -85,6 +85,51 @@ export class RateLimitService {
     return { allowed: d.allowed, retryAfterMs: d.retryAfterMs, unavailable: d.unavailable };
   }
 
+  /**
+   * Both anonymous x402 limits in one transaction. Check the global cap before
+   * inserting an IP row, then charge the global counter even on an IP refusal.
+   * No other request can interleave the guard and the final increment.
+   */
+  async checkAnonymous(
+    globalKey: string,
+    ipKey: string,
+    limits: { global: number; ip: number },
+  ): Promise<RateLimitDecision> {
+    const now = this.now().getTime();
+    const bucket = Math.floor(now / this.windowMs) * this.windowMs;
+    const start = new Date(bucket).toISOString();
+    const stale = new Date(Math.max(0, bucket - 2 * this.windowMs)).toISOString();
+    const upsert = `ON CONFLICT(scope, window_start) DO UPDATE SET count = rate_limit_windows.count + 1
+      WHERE rate_limit_windows.count < ? RETURNING count`;
+    try {
+      const [cleanup, ip, global] = await this.db.batch<{ count: number }>([
+        this.db.prepare("DELETE FROM rate_limit_windows WHERE window_start < ?").bind(stale),
+        this.db
+          .prepare(
+            `INSERT INTO rate_limit_windows (scope,window_start,count)
+          SELECT ?,?,1 WHERE NOT EXISTS (
+            SELECT 1 FROM rate_limit_windows WHERE scope=? AND window_start=? AND count>=?
+          ) ${upsert}`,
+          )
+          .bind(ipKey, start, globalKey, start, limits.global, limits.ip),
+        this.db
+          .prepare(
+            `INSERT INTO rate_limit_windows (scope,window_start,count)
+          VALUES (?,?,1) ${upsert}`,
+          )
+          .bind(globalKey, start, limits.global),
+      ]);
+      if (!cleanup.success || !ip.success || !global.success)
+        return { allowed: false, unavailable: true, limit: limits.global };
+      const limit = global.results.length ? limits.ip : limits.global;
+      if (!global.results.length || !ip.results.length)
+        return { allowed: false, limit, retryAfterMs: bucket + this.windowMs - now };
+      return { allowed: true, limit };
+    } catch {
+      return { allowed: false, unavailable: true, limit: limits.global };
+    }
+  }
+
   private async checkScope(
     scope: "agent" | "operator",
     id: string,

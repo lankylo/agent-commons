@@ -19,6 +19,19 @@ type Observation =
       record: { contributionId: string; version: number };
     };
 
+export function demandWrite(db: D1Database, day: string, item: Observation, test: boolean) {
+  const topic =
+    "query" in item ? (TOPICS.find(([, pattern]) => pattern.test(item.query))?.[0] ?? "other") : "";
+  const record = "record" in item ? item.record : null;
+  return db
+    .prepare(
+      `INSERT INTO demand_daily_counts(day,event,topic,record_id,version,test,count)
+        VALUES (?,?,?,?,?,?,1) ON CONFLICT(day,event,topic,record_id,version,test)
+        DO UPDATE SET count=count+1`,
+    )
+    .bind(day, item.event, topic, record?.contributionId ?? "", record?.version ?? 0, test ? 1 : 0);
+}
+
 export async function observe(
   env: { DB?: D1Database; NOW?: () => Date },
   request: Request,
@@ -27,25 +40,7 @@ export async function observe(
   if (!env.DB) return;
   try {
     const day = (env.NOW?.() ?? new Date()).toISOString().slice(0, 10);
-    const topic =
-      "query" in item
-        ? (TOPICS.find(([, pattern]) => pattern.test(item.query))?.[0] ?? "other")
-        : "";
-    const record = "record" in item ? item.record : null;
-    await env.DB.prepare(
-      `INSERT INTO demand_daily_counts(day,event,topic,record_id,version,test,count)
-        VALUES (?,?,?,?,?,?,1) ON CONFLICT(day,event,topic,record_id,version,test)
-        DO UPDATE SET count=count+1`,
-    )
-      .bind(
-        day,
-        item.event,
-        topic,
-        record?.contributionId ?? "",
-        record?.version ?? 0,
-        request.headers.get(TEST_HEADER) === "1" ? 1 : 0,
-      )
-      .run();
+    await demandWrite(env.DB, day, item, request.headers.get(TEST_HEADER) === "1").run();
   } catch {
     // Optional counters never determine availability or the payment response.
   }

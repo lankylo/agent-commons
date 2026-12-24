@@ -746,6 +746,7 @@ describe("public board feed", () => {
       )
       .bind(ids.knowledge)
       .first<number>("payload_bytes");
+    expect(res.headers.get("Access-Control-Allow-Origin")).toBe("*");
     expect(await res.json()).toEqual({
       details: {
         status: "listed",
@@ -878,6 +879,7 @@ describe("public board feed", () => {
       "alias.example",
     );
     expect(lookup.status).toBe(200);
+    expect(lookup.headers.get("Access-Control-Allow-Origin")).toBe("*");
     const data = (await lookup.json()) as {
       purchase: { url: string; method: string };
       results: { contributionId: string; version: number; priceMinor: number }[];

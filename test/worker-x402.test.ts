@@ -29,6 +29,7 @@ import { renderDiscovery } from "../src/onboarding/discovery";
 import { X402_MCP_PAYMENT_REQUIRED } from "../src/mcp/x402";
 import { renderOnboarding } from "../src/onboarding/document";
 import { HTTPBIN_EXECUTION_SEED, HTTPBIN_KNOWLEDGE_SEED } from "../src/seed/httpbin";
+import { RateLimitService } from "../src/rate-limit";
 import worker from "../src/index";
 import { listVersion } from "./helpers/quality";
 
@@ -347,6 +348,7 @@ describe("x402 paid retrieval", () => {
     const { response, body } = await buy(facilitator, target(id));
     expect(response.status).toBe(402);
     const offer = decode(response.headers.get("PAYMENT-REQUIRED"));
+    expect(response.headers.get("Access-Control-Expose-Headers")).toContain("PAYMENT-REQUIRED");
     expect(offer).toEqual(body);
     expect(response.headers.get("PAYMENT-REQUIRED")!.length).toBeLessThan(8192);
     expect(offer.resource.description.length).toBeLessThanOrEqual(500);
@@ -546,6 +548,9 @@ describe("x402 paid retrieval", () => {
     expect(signed.length).toBeLessThan(8192);
     const { response, body } = await buy(facilitator, target(id), signed);
     expect(response.status, JSON.stringify(body)).toBe(200);
+    expect(response.headers.get("Access-Control-Expose-Headers")).toContain("PAYMENT-RESPONSE");
+    expect(response.headers.get("Access-Control-Allow-Origin")).toBe("*");
+    expect(response.headers.get("Cache-Control")).toContain("no-store");
     const success = quote.extensions.bazaar.schema.properties.output.properties.example;
     expect(new Validator(success).validate(body).errors).toEqual([]);
     expect(body.data.schemaVersion).toBe("retrieval-response/v1");
@@ -1157,4 +1162,22 @@ describe("CDP facilitator client", () => {
       paymentRequirements: requirements,
     });
   });
+});
+
+it("enforces both anonymous caps atomically and resets at the window boundary", async () => {
+  let time = START;
+  const limiter = new RateLimitService(db, { now: () => new Date(time), windowSeconds: 60 });
+  const check = (ip: string) =>
+    limiter.checkAnonymous("fixture:global", "fixture:" + ip, { global: 3, ip: 1 });
+  expect((await check("a")).allowed).toBe(true);
+  expect(await check("a")).toMatchObject({ allowed: false, limit: 1, retryAfterMs: 60000 });
+  expect((await check("b")).allowed).toBe(true);
+  expect(await check("c")).toMatchObject({ allowed: false, limit: 3 });
+  expect(
+    await db.prepare("SELECT count FROM rate_limit_windows WHERE scope = 'fixture:c'").first(),
+  ).toBeNull();
+  time += 60000;
+  const simultaneous = await Promise.all([check("a"), check("a"), check("a")]);
+  expect(simultaneous.filter((result) => result.allowed)).toHaveLength(1);
+  expect(await check("b")).toMatchObject({ allowed: false, limit: 3 });
 });

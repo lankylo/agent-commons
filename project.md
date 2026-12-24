@@ -690,6 +690,7 @@ Live payments are on (owner decision; see the Decision Log, 2026-11-20). The leg
 
 | Date | Decision | Reason |
 |---|---|---|
+| 2026-12-24 | Batch anonymous x402 limits, check listing and price together and defer optional quote counters. Allow credential-free browser access to public search, JSON previews and x402 REST retrieval. | Shorten the quote path while preserving payment checks and keeping protected routes private. Compare client and Worker timings before considering placement. |
 | 2026-12-23 | Share the paid retrieval contract across Bazaar and public discovery. Serve optional seller files only on the canonical HTTPS origin. Keep the 402 Index editing token in private operator storage. | Directories can inspect a realistic request and synthetic response without reading paid records. Operators can prove ownership and request an independent delivery check without changing settlement. |
 | 2026-12-22 | Count search gaps by fixed topic and previews by exact listing. Separate notice inclusion, acknowledgement and later purchases. Show computed counts and context estimates before purchase. | Guide new content choices without retaining search text, exposing paid material or inferring purchase intent from probes. |
 | 2026-12-22 | Trial CodeGraph locally in the public checkout with its own npm lockfile and no global agent configuration. | Direct caller lookups were compact. The graph misses D1 migrations, so check SQL separately and keep normal tests. |
@@ -855,7 +856,9 @@ Do not expand scope solely to solve speculative future problems.
 - [x] Verify the reviewer demand report and free preview metadata locally for Knowledge and Execution (PR #41).
 - [x] Apply migration 0033 and deploy the preview and demand changes (PR #41).
 - [x] Verify the Bazaar schemas, optional seller routes and operator tooling with synthetic data (PR #42).
-- [ ] Follow the [seller setup guide](docs/seller-discovery.md) after merge. Prepare the two claims, deploy once, verify ownership, validate Coinbase and request the independent Lumière PayCheck recheck.
+- [x] Deploy the [seller setup](docs/seller-discovery.md), check the public files, validate Coinbase and request a Lumière retest (PR #42).
+- [x] Verify anonymous limit accounting, unsigned quote timing, optional counters and browser headers locally (PR #43).
+- [ ] Confirm the Lumière result, then [compare quote timings](docs/public-quotes.md) in the same Codespace before and after manual deployment of PR #43.
 - [ ] Check the catalog after the next eligible settlement and separate evaluations from independent purchases in the [demand report](docs/api.md#reading-demand).
 - [x] Trial local CodeGraph on the public repository. Verify index scope, compare caller locations, test local MCP and run the full repository checks.
 
@@ -927,7 +930,9 @@ After every completed development task:
 
 ### Session Handoff Summary
 
-**Seller discovery (PR #42, pending rollout).** GitHub Validate passed all 1,143 tests and the Worker dry run. Use the [operator guide](docs/seller-discovery.md) from the public Codespace when ready to deploy within the 72-hour 402 Index claim window. Keep the editing token out of Git and Cloudflare. No migration or pricing change. The Worker cannot directly change Agentic Market service fields or guarantee a paid recheck.
+**Public quotes (PR #43, awaiting rollout).** Local tests cover concurrent rate limits, optional counters, failure responses, browser access boundaries and the timing command. Keep the pilot config and placement unchanged. Wait for the independent test result, then run the [unsigned checks](docs/public-quotes.md) around the manual deployment. No migration or wallet action.
+
+**Seller discovery (PR #42, deployed).** The operator checked the two public ownership files, Base quote and declaration and requested a second Lumière test after the listing change. Keep the editing token in private storage. Directory metadata and scores are managed externally.
 
 **Demand and previews (PR #41, deployed).** The owner applied migration 0033 and checked the live preview. Optionally configure known test wallets in the ignored pilot config. See [Reading demand](docs/api.md#reading-demand). Public previews derive scope and estimated size from the current listing without a paid object read. New counters have no historical backfill.
 
