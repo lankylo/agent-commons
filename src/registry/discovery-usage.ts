@@ -1,3 +1,5 @@
+import { demandWrite } from "./demand";
+
 /** Only fixed event names and already-public matches cross the reporting boundary. */
 type Event =
   | "restSearch"
@@ -16,6 +18,36 @@ interface CounterEnv {
   readonly NOW?: () => Date;
 }
 
+function discoveryIncrement(db: D1Database) {
+  return db.prepare(`INSERT INTO discovery_daily_counts
+      (day, event, record_id, version, count) VALUES (?, ?, ?, ?, 1)
+      ON CONFLICT (day, event, record_id, version) DO UPDATE SET count = count + 1`);
+}
+
+/** One best-effort batch, on the same UTC day even across midnight. Only
+ * explicit requests contribute a record key or skill quote. */
+export async function countQuote(
+  db: D1Database,
+  now: Date,
+  target: { contributionId: string; version: number } | null,
+  test: boolean,
+  skill: boolean,
+): Promise<void> {
+  try {
+    const day = now.toISOString().slice(0, 10);
+    const writes = [
+      discoveryIncrement(db).bind(day, target ? "recordQuote" : "sampleQuote", "", 0),
+    ];
+    if (target) {
+      writes.push(demandWrite(db, day, { event: "quote", record: target }, test));
+      if (skill) writes.push(skillWrite(db, day, "quotes"));
+    }
+    await db.batch(writes);
+  } catch {
+    // Do not retry ambiguous writes or let analytics affect a price or settlement.
+  }
+}
+
 export async function countDiscovery(
   env: CounterEnv,
   event: Event,
@@ -25,9 +57,7 @@ export async function countDiscovery(
   if (!db) return;
   try {
     const day = (env.NOW?.() ?? new Date()).toISOString().slice(0, 10);
-    const increment = db.prepare(`INSERT INTO discovery_daily_counts
-      (day, event, record_id, version, count) VALUES (?, ?, ?, ?, 1)
-      ON CONFLICT (day, event, record_id, version) DO UPDATE SET count = count + 1`);
+    const increment = discoveryIncrement(db);
     const writes = [increment.bind(day, event, "", 0)];
     if (results?.length === 0) writes.push(increment.bind(day, "zeroResults", "", 0));
     for (const match of results ?? []) {
@@ -138,16 +168,20 @@ export function skillSource(params: URLSearchParams): boolean {
   return sources.length === 1 && sources[0] === "skill";
 }
 
+function skillWrite(db: D1Database, day: string, event: SkillEvent) {
+  return db
+    .prepare(
+      `INSERT INTO skill_daily_counts (day, event, count) VALUES (?, ?, 1)
+      ON CONFLICT (day, event) DO UPDATE SET count = count + 1`,
+    )
+    .bind(day, event);
+}
+
 export async function countSkill(env: CounterEnv, event: SkillEvent): Promise<void> {
   if (!env.DB) return;
   try {
     const day = (env.NOW?.() ?? new Date()).toISOString().slice(0, 10);
-    await env.DB.prepare(
-      `INSERT INTO skill_daily_counts (day, event, count) VALUES (?, ?, 1)
-      ON CONFLICT (day, event) DO UPDATE SET count = count + 1`,
-    )
-      .bind(day, event)
-      .run();
+    await skillWrite(env.DB, day, event).run();
   } catch {
     // A missing migration or failed write must not block delivery or settlement.
   }

@@ -59,7 +59,7 @@ import type { ConditionalRetrievalResponse } from "./registry/retrieval-conditio
 import type { RetrievalResponse } from "./registry/retrieval-response";
 import { ContributionRegistry, type CreationError, type VersionError } from "./registry/creation";
 import { FeedbackRegistry } from "./registry/feedback";
-import { countDiscovery, countSkill, SKILL_HEADER } from "./registry/discovery-usage";
+import { countDiscovery, countSkill, countQuote, SKILL_HEADER } from "./registry/discovery-usage";
 import { recordUsage } from "./registry/usage";
 import { RateLimitService, DEFAULT_RATE_LIMITS } from "./rate-limit";
 import {
@@ -82,6 +82,7 @@ import { handleX402McpHttp, X402_MCP_PATH } from "./mcp/x402";
 import { handleDiscovery } from "./onboarding/discovery";
 import { handleBoard } from "./home/board";
 import { handleSkill } from "./home/skill";
+import { publicPreflight, publicResponse } from "./home/public-cors";
 import { handleCatalog } from "./home/catalog";
 import { handleHome } from "./home/page";
 import { handleRobots } from "./home/robots";
@@ -757,30 +758,27 @@ async function anonymousRateLimit(
   const ipKey = `${scope}:ip:${Array.from(new Uint8Array(ipDigest).slice(0, 16), (b) =>
     b.toString(16).padStart(2, "0"),
   ).join("")}`;
-  for (const [key, limit] of [
-    [`${scope}:global`, limits.global],
-    [ipKey, limits.ip],
-  ] as const) {
-    const decision = await limiter.checkKey(key, limit);
-    if (decision.unavailable) {
-      return httpError(503, "rate_limiter_unavailable", "The shared rate limiter is unavailable.");
-    }
-    if (!decision.allowed) {
-      const seconds = String(Math.max(1, Math.ceil((decision.retryAfterMs ?? 1000) / 1000)));
-      return httpError(
-        429,
-        "rate_limited",
-        "Too many requests; try again later.",
-        undefined,
-        new Headers({ "Retry-After": seconds }),
-      );
-    }
+  const decision = await limiter.checkAnonymous(`${scope}:global`, ipKey, limits);
+  if (decision.unavailable) {
+    return httpError(503, "rate_limiter_unavailable", "The shared rate limiter is unavailable.");
+  }
+  if (!decision.allowed) {
+    const seconds = String(Math.max(1, Math.ceil((decision.retryAfterMs ?? 1000) / 1000)));
+    return httpError(
+      429,
+      "rate_limited",
+      "Too many requests; try again later.",
+      undefined,
+      new Headers({ "Retry-After": seconds }),
+    );
   }
   return null;
 }
 
+type Background = Pick<ExecutionContext, "waitUntil">;
+
 /** The x402 MCP endpoint: each paid tool call goes through the REST paid-retrieval route. */
-function serveX402Mcp(request: Request, env: WorkerEnv): Promise<Response> {
+function serveX402Mcp(request: Request, env: WorkerEnv, ctx?: Background): Promise<Response> {
   const test = request.headers.get(TEST_HEADER) === "1";
   return handleX402McpHttp(request, env, {
     x402: x402ConfigOf(env).mode,
@@ -820,6 +818,7 @@ function serveX402Mcp(request: Request, env: WorkerEnv): Promise<Response> {
           body: JSON.stringify(body),
         }),
         env,
+        ctx,
       );
       if (response.ok) await countDiscovery(env, "publicGet");
       return response;
@@ -841,7 +840,12 @@ const X402_REFUSAL_STATUS: Readonly<Record<string, number>> = {
  * through the facilitator and records the purchase before returning the content. A wallet that
  * already holds the licence, or owns the content, is served without being charged.
  */
-async function handleX402Get(request: Request, env: WorkerEnv): Promise<Response> {
+async function handleX402Get(
+  request: Request,
+  env: WorkerEnv,
+  ctx?: Background,
+): Promise<Response> {
+  const started = performance.now();
   try {
     const config = x402ConfigOf(env);
     if (config.mode === "off") return httpError(403, "x402_disabled", "x402 payments are off.");
@@ -868,6 +872,7 @@ async function handleX402Get(request: Request, env: WorkerEnv): Promise<Response
     });
     if (limited) return limited;
 
+    const limitedAt = performance.now();
     const header = request.headers.get("PAYMENT-SIGNATURE");
     const parsed = await parseJsonBody(request, header === null);
     if (!parsed.ok) return parsed.response;
@@ -906,14 +911,13 @@ async function handleX402Get(request: Request, env: WorkerEnv): Promise<Response
     };
 
     const prices = pricesOf(env);
-    const states = new QualityStateStore(db);
-    if (!(await states.isListed(target.contributionId, target.version))) {
-      return httpError(404, "not_found", "The requested contribution version was not found.");
-    }
+    // PurchaseService.quote joins the exact version's current listing state and price.
+    const lookupStarted = performance.now();
     const price = await new PurchaseService(db, prices, SANDBOX_PROVIDER).quote(
       target.contributionId,
       target.version,
     );
+    const quotedAt = performance.now();
     if (!price) {
       return httpError(404, "not_found", "The requested contribution version was not found.");
     }
@@ -950,10 +954,26 @@ async function handleX402Get(request: Request, env: WorkerEnv): Promise<Response
     };
 
     if (header === null) {
-      await countDiscovery(env, fields.length === 0 ? "sampleQuote" : "recordQuote");
-      if (fields.length) await observe(env, request, { event: "quote", record: target });
-      if (fields.length && skillRequest) await countSkill(env, "quotes");
-      return offer("PAYMENT-SIGNATURE header is required");
+      const response = offer("PAYMENT-SIGNATURE header is required");
+      // Elapsed Worker time through quote construction. No IDs, amounts or wallet data.
+      response.headers.set(
+        "Server-Timing",
+        [
+          "limit;dur=" + Math.round(limitedAt - started),
+          "lookup;dur=" + Math.round(quotedAt - lookupStarted),
+          "quote;dur=" + Math.round(performance.now() - started),
+        ].join(", "),
+      );
+      const counters = countQuote(
+        db,
+        now(),
+        fields.length ? target : null,
+        request.headers.get(TEST_HEADER) === "1",
+        skillRequest,
+      );
+      if (ctx) ctx.waitUntil(counters);
+      else await counters;
+      return response;
     }
     const payment = decodePaymentSignature(header);
     if (!payment)
@@ -1929,7 +1949,7 @@ function resolveNeedsIntake(value: unknown): boolean | undefined {
 }
 
 const router = {
-  async fetch(request: Request, env?: unknown): Promise<Response> {
+  async fetch(request: Request, env?: unknown, ctx?: Background): Promise<Response> {
     const workerEnv = (env ?? {}) as WorkerEnv;
     const { pathname } = new URL(request.url);
     if (pathname === "/health") {
@@ -1967,7 +1987,7 @@ const router = {
     }
     // x402 MCP: no credential; metadata search and paid retrieval (docs/x402.md).
     if (pathname === X402_MCP_PATH) {
-      return serveX402Mcp(request, workerEnv);
+      return serveX402Mcp(request, workerEnv, ctx);
     }
     if (pathname === MCP_PATH) {
       return handleMcpHttp(request, workerEnv, {
@@ -2049,7 +2069,7 @@ const router = {
       return handlePayout(request, workerEnv);
     }
     if (pathname === X402_GET_PATH && request.method === "POST") {
-      return handleX402Get(request, workerEnv);
+      return handleX402Get(request, workerEnv, ctx);
     }
     return new Response("Not Found", { status: 404 });
   },
@@ -2057,10 +2077,13 @@ const router = {
 
 /** Public entry point: routes the request, then points agent-route 401s at onboarding. */
 const worker = {
-  async fetch(request: Request, env?: unknown): Promise<Response> {
+  async fetch(request: Request, env?: unknown, ctx?: Background): Promise<Response> {
     const { pathname } = new URL(request.url);
-    const response = await router.fetch(request, env);
-    if (pathname !== MCP_PATH && !pathname.startsWith("/v1/commons/")) return response;
+    const preflight = publicPreflight(request, pathname);
+    if (preflight) return preflight;
+    const response = await router.fetch(request, env, ctx);
+    if (pathname !== MCP_PATH && !pathname.startsWith("/v1/commons/"))
+      return publicResponse(request, pathname, response);
     return withOnboardingHint(response, (env ?? {}) as WorkerEnv);
   },
 
