@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { X402_DESCRIPTION, X402_SAMPLE_TARGET, X402_OUTPUT_SCHEMA } from "../src/payments/x402";
 import { INDEX_PROOF_PATH, ALALANET_PROOF_PATH, PAYCHECK_PATH } from "../src/onboarding/sellers";
@@ -282,6 +283,92 @@ describe("public discovery documents", () => {
     ).toBe("*");
     expect((await post(path, live)).status).toBe(404);
   });
+  it("keeps first-remote clients anonymous in the registry and the live server card", async () => {
+    const registry = JSON.parse(readFileSync("server.json", "utf8"));
+    const host = "agent-commons.dev";
+    const card = await (
+      await fetchAt(
+        mcp[0]!,
+        {
+          ...live,
+          ENROLLMENT_DOMAIN: host,
+          ENROLLMENT_URI: "https://agent-commons.dev/",
+          MCP_ALLOWED_HOSTNAMES: host,
+        },
+        undefined,
+        host,
+      )
+    ).json();
+    for (const doc of [registry, card]) {
+      expect(doc.remotes).toEqual([
+        { type: "streamable-http", url: "https://agent-commons.dev/mcp/x402" },
+        {
+          type: "streamable-http",
+          url: "https://agent-commons.dev/mcp",
+          headers: [
+            {
+              name: "Authorization",
+              isRequired: true,
+              isSecret: true,
+              description: expect.any(String),
+            },
+          ],
+        },
+      ]);
+    }
+  });
+
+  it("points enrolled clients to a separate anonymous connection on the canonical host", async () => {
+    const env = { ...live, DB, MCP_ALLOWED_HOSTNAMES: DOMAIN + ",alias.example" };
+    const res = await fetchAt(
+      "/mcp",
+      env,
+      { method: "POST", headers: { Authorization: "Basic never-echo-this" } },
+      "alias.example",
+    );
+    expect(res.status).toBe(401);
+    expect(res.headers.get("Location")).toBeNull();
+    expect(res.headers.get("WWW-Authenticate")).toBe('Bearer realm="agent-commons"');
+    expect(res.headers.get("Link")).toBe(`<${ONBOARDING_URL}>; rel="help"`);
+    const body = await res.text();
+    expect(body).not.toMatch(/alias\.example|never-echo-this/);
+    expect(JSON.parse(body)).toMatchObject({
+      error: {
+        code: "unauthorized",
+        message: expect.stringContaining("without credentials"),
+        details: {
+          onboarding: ONBOARDING_URL,
+          publicMcp: ORIGIN + "/mcp/x402",
+          freeTool: "commons.search",
+          enrollmentRequired: true,
+          publicSearchRequiresEnrollment: false,
+          publicSearchRequiresWallet: false,
+        },
+      },
+    });
+  });
+
+  it("omits the public MCP hint for REST or when public MCP is unavailable", async () => {
+    for (const overrides of [
+      { X402: "off" },
+      { PILOT_MODE: "read-only" },
+      { DEPOSIT_ADDRESS: "broken" },
+      { MCP_ALLOWED_HOSTNAMES: "alias.example" },
+    ]) {
+      const res = await fetchAt(
+        "/mcp",
+        { ...live, DB, ...overrides },
+        { method: "POST" },
+        overrides.MCP_ALLOWED_HOSTNAMES ?? DOMAIN,
+      );
+      expect(res.status).toBe(401);
+      expect(await res.text()).not.toContain("/mcp/x402");
+    }
+    const rest = await post("/v1/commons/search", { ...live, DB });
+    expect(rest.status).toBe(401);
+    expect(await rest.text()).not.toContain("publicMcp");
+  });
+
   it("advertises both MCP remotes with distinct authentication", async () => {
     const ai = await fetchAt(mcp[1]!, live);
     expect(ai.headers.get("Content-Type")).toBe("application/ai-catalog+json");

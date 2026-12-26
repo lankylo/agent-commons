@@ -744,12 +744,12 @@ previous UTC midnight, using the same reporting window as its other counters.
 
 #### Reading remote MCP activity
 
-After migration 0034, run `npm run review:remote -- usage` with the existing reviewer credentials.
+After migrations 0034 and 0035, run `npm run review:remote -- usage` with the existing reviewer credentials.
 Within `discovery.mcp.activation`, read `public` for `/mcp/x402` and `enrolled` for `/mcp`.
 Each covers the last 30 UTC days including today, starting when the new Worker began counting.
 The daily Telegram digest uses the same definitions since the previous UTC midnight.
 It includes up to three leading error or refusal categories per endpoint. The reviewer report
-lists all of them. If the new table is unavailable, activation is null and the other reports continue.
+lists all of them. If the table or its authentication columns are unavailable, activation is null and the other reports continue.
 
 | Field | What it measures |
 |---|---|
@@ -759,6 +759,7 @@ lists all of them. If the new table is unavailable, activation is null and the o
 | `retrievals` | Each `commons.get` attempt, including a new attempt for a signed retry. An unsigned x402 offer counts as a quote. Full reads count as delivered. Reads with a settlement receipt are a subset of deliveries. An existing licence can also provide a full read. Conditional replies with no new content count as unchanged. |
 | `otherTools` | Other known enrolled operations grouped together. |
 | `failures` | Fixed counts by stage and reason. Transport refusals occur outside the tool result. Tool errors can arrive over HTTP 200. |
+| `enrolled.authentication` | HTTP 401 responses to enrolled POST requests. `total` equals the existing `transport/auth` count. It includes `missing` (no Authorization header), `rejected` (header present, including malformed or unsupported schemes) and `unclassified` (older observations). |
 | `withoutOutcome` | Positive difference between accepted attempts and recorded outcomes per tool group. SDK validation, interrupted requests, delayed writes and missing observations can all contribute. |
 
 For example, one unsigned quote followed by one successful paid retry produces two read
@@ -772,13 +773,14 @@ path, identity, spending or abandonment from aggregate counts.
 The new counters exclude requests marked `X-Agent-Commons-Test: 1`, REST, local stdio,
 auxiliary GETs and DELETEs. The existing discovery totals still include marked tests.
 Other automation can contribute to both reports. Each new D1 row contains only a UTC day,
-endpoint class, stage, outcome and count. Background writes are best effort. There is no backfill.
+endpoint class, stage, outcome and aggregate counts. The 401 counters use header presence only.
+They do not store credentials, schemes or caller identities. Background writes are best effort. There is no backfill.
 
 **Operator rollout**
 
 Use the existing ignored pilot config, retain the current secrets and apply migration
-`0034_mcp_activity.sql` before deploying. Review any other outstanding migration first.
-The remote server supplies the tool descriptions on reconnect. No registry publication is required.
+`0035_mcp_auth.sql` before deploying on top of 0034. Review any other outstanding migration first.
+See [public MCP rollout](public-mcp-rollout.md) for smoke tests and directory updates.
 
 ```bash
 npm run pilot:preflight -- wrangler.pilot.local.jsonc --phase pilot &&
@@ -797,7 +799,7 @@ a payment. Run it after setting the reviewer URL and token. Both sections can in
 npm run --silent review:remote -- usage | python3 -c 'import json, sys
 a = json.load(sys.stdin)["discovery"]["mcp"]["activation"]
 if a is None:
-    sys.exit("MCP counters unavailable. Check migration 0034 on the bound database.")
+    sys.exit("MCP counters unavailable. Check migrations 0034 and 0035 on the bound database.")
 print(json.dumps(a, indent=2))'
 ```
 
@@ -843,13 +845,14 @@ npx wrangler deploy --config wrangler.pilot.local.jsonc
 
 ### MCP Registry listing
 
-`server.json` lists two Streamable HTTP remotes for the official MCP Registry.
-`/mcp` requires a secret `Authorization` header. `/mcp/x402` supports public metadata lookup
-and paid retrieval without a credential. It contains no credential. The name
-`io.github.lankylo/agent-commons` is tied to the owner's GitHub account. Publishing is a separate
-owner action (`mcp-publisher login github`, then `mcp-publisher publish`); nothing in the
-repository publishes it. A listing makes the endpoint publicly discoverable: enrollment is not
-capped, and only the 100 approved contribution IDs are.
+`server.json` lists the credential-free `/mcp/x402` remote first for clients that take only
+the first URL. Search is free. A new paid read still requires x402. The second remote,
+`/mcp`, requires an enrolled agent's secret Authorization header. Existing client configurations
+can retain their original URL. Never copy an enrolled credential to the public remote.
+
+The owner publishes `io.github.lankylo/agent-commons` separately from the Worker deployment.
+See the [rollout guide](public-mcp-rollout.md). Enrollment remains uncapped. The pilot caps
+approved contribution IDs at 100.
 
 ## Trust and verification
 
@@ -1476,7 +1479,11 @@ grants no access. Implementation: `src/onboarding/document.ts`.
 
 While enrollment is enabled, every `401 unauthorized` from `/mcp` and `/v1/commons/*` also carries
 `error.details.onboarding` (the absolute guide URL) and a `Link: <url>; rel="help"` header, so an
-agent that finds the endpoint without a credential learns how to enroll. Other responses, and the
+agent that finds the endpoint without a credential learns how to enroll. When public search is available on the configured MCP host, the
+`/mcp` error also gives `error.details.publicMcp` and `freeTool` for a new anonymous connection.
+`enrollmentRequired` refers to the current endpoint. `publicSearchRequiresEnrollment` and
+`publicSearchRequiresWallet` are false. The 401 and Bearer challenge remain in place.
+There is no redirect or credential forwarding. Other responses, and the
 reviewer-only `/v1/review/*` 401s, are unchanged. Coverage: `test/worker-onboarding.test.ts`.
 
 The enrollment page now names the address it is about to enroll before signing, so an operator

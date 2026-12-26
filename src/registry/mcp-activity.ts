@@ -26,7 +26,14 @@ type Failure =
   | "refused"
   | "unknownTool";
 type Outcome = "request" | Success | Failure;
-type Row = { endpoint: Endpoint; stage: Stage; outcome: Outcome; total: number };
+type Row = {
+  endpoint: Endpoint;
+  stage: Stage;
+  outcome: Outcome;
+  total: number;
+  missing: number;
+  rejected: number;
+};
 
 function failure(status: number, endpoint: Endpoint): Failure {
   switch (status) {
@@ -107,14 +114,26 @@ export async function observeMcp(
   async function write(outcome: Outcome, operation: Stage = stage) {
     if (!db || !enabled) return;
     try {
-      const pending = db
-        .prepare(
-          `INSERT INTO mcp_daily_counts(day,endpoint,stage,outcome,count)
-       VALUES (?,?,?,?,1) ON CONFLICT(day,endpoint,stage,outcome) DO UPDATE SET count=count+1`,
-        )
-        .bind(started.toISOString().slice(0, 10), endpoint, operation, outcome)
-        .run()
-        .catch(() => undefined);
+      const day = started.toISOString().slice(0, 10);
+      // Header presence only. Never inspect the scheme or token for reporting.
+      const auth = endpoint === "enrolled" && operation === "transport" && outcome === "auth";
+      const supplied = auth && request.headers.has("Authorization");
+      const statement = auth
+        ? db
+            .prepare(
+              `INSERT INTO mcp_daily_counts(day,endpoint,stage,outcome,count,auth_missing,auth_rejected)
+           VALUES (?,?,?,?,1,?,?) ON CONFLICT(day,endpoint,stage,outcome) DO UPDATE SET
+             count=count+1, auth_missing=auth_missing+excluded.auth_missing,
+             auth_rejected=auth_rejected+excluded.auth_rejected`,
+            )
+            .bind(day, endpoint, operation, outcome, supplied ? 0 : 1, supplied ? 1 : 0)
+        : db
+            .prepare(
+              `INSERT INTO mcp_daily_counts(day,endpoint,stage,outcome,count)
+           VALUES (?,?,?,?,1) ON CONFLICT(day,endpoint,stage,outcome) DO UPDATE SET count=count+1`,
+            )
+            .bind(day, endpoint, operation, outcome);
+      const pending = statement.run().catch(() => undefined);
       if (ctx) ctx.waitUntil(pending);
       else await pending;
     } catch {
@@ -178,14 +197,21 @@ function summarize(rows: Row[]) {
 export async function mcpActivitySummary(db: D1Database, sinceDay: string) {
   const { results } = await db
     .prepare(
-      `SELECT endpoint, stage, outcome, SUM(count) AS total
+      `SELECT endpoint, stage, outcome, SUM(count) AS total,
+    SUM(auth_missing) AS missing, SUM(auth_rejected) AS rejected
   FROM mcp_daily_counts WHERE day >= ? GROUP BY endpoint,stage,outcome
   ORDER BY total DESC,stage,outcome`,
     )
     .bind(sinceDay)
     .all<Row>();
+  const enrolled = results.filter((r) => r.endpoint === "enrolled");
+  const auth = enrolled.find((r) => r.stage === "transport" && r.outcome === "auth");
+  const { total, missing, rejected } = auth ?? { total: 0, missing: 0, rejected: 0 };
   return {
     public: summarize(results.filter((r) => r.endpoint === "public")),
-    enrolled: summarize(results.filter((r) => r.endpoint === "enrolled")),
+    enrolled: {
+      ...summarize(enrolled),
+      authentication: { total, missing, rejected, unclassified: total - missing - rejected },
+    },
   };
 }

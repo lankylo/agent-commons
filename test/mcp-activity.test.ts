@@ -65,8 +65,29 @@ it("reports late SSE outcomes on the original UTC day without waiting for D1 or 
   await Promise.all(pending);
 });
 
+it("records only header presence for enrolled POST 401s", async () => {
+  const env = fixture();
+  for (const headers of [
+    new Headers(),
+    new Headers({ Authorization: "Basic never-store-me" }),
+    new Headers({ "X-Agent-Commons-Test": "1" }),
+  ]) {
+    const request = new Request("https://example.org/mcp", { method: "POST", headers });
+    await observeMcp(
+      request,
+      "enrolled",
+      env,
+      undefined,
+      async () => new Response(null, { status: 401 }),
+    );
+  }
+  expect(env.rows).toEqual([
+    ["2026-12-26", "enrolled", "transport", "auth", 1, 0],
+    ["2026-12-26", "enrolled", "transport", "auth", 0, 1],
+  ]);
+});
+
 it.each([
-  [401, "auth"],
   [403, "forbidden"],
   [406, "headers"],
   [429, "limited"],

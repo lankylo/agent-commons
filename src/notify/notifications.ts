@@ -248,6 +248,12 @@ function activationLines(
           ? `, quotes ${retrievals.quotes}, with settlement ${retrievals.withSettlement}`
           : `, unchanged ${retrievals.unchanged}`),
     ];
+    if (endpoint === "enrolled") {
+      const auth = activation.enrolled.authentication;
+      lines.push(
+        `MCP 401s ${auth.total}, missing header ${auth.missing}, rejected header ${auth.rejected}, unclassified ${auth.unclassified}`,
+      );
+    }
     const errors = row.failures.reduce((sum, item) => sum + item.count, 0);
     if (errors || pending) {
       const top = row.failures
