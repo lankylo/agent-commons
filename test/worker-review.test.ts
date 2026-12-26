@@ -660,6 +660,10 @@ describe("remote review: pilot usage", () => {
     expect(before.cache).toBe("no-store");
     expect(before.body.schemaVersion).toBe("pilot-usage/v1");
     expect(before.body.notMeasured).toHaveLength(1);
+    expect(before.body.discovery.mcp.activation).toMatchObject({
+      public: { listRequests: 0, failures: [] },
+      enrolled: { searches: { attempts: 0 } },
+    });
     for (const section of ["enrollment", "retrieval", "feedback", "needs"]) {
       for (const value of Object.values(before.body[section] as Record<string, unknown>)) {
         expect(Number.isSafeInteger(value) && (value as number) >= 0).toBe(true);

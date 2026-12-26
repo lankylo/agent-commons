@@ -290,12 +290,12 @@ describe("pilot preflight", () => {
     }
   });
 
-  it("requires contiguous migrations through 0033", () => {
+  it("requires contiguous migrations through 0034", () => {
     const text = config({});
     const base = { configText: text, phase: "initial" as const, forbiddenPolicies };
     expect(preflight({ ...base, migrationFiles }).ok).toBe(true);
     expect(
-      preflight({ ...base, migrationFiles: migrationFiles.filter((f) => !f.startsWith("0033")) })
+      preflight({ ...base, migrationFiles: migrationFiles.filter((f) => !f.startsWith("0034")) })
         .ok,
     ).toBe(false);
     expect(preflight({ ...base, migrationFiles: migrationFiles.slice(0, 10) }).ok).toBe(false);

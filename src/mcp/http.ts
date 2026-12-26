@@ -1,3 +1,4 @@
+import type { McpActivity } from "../registry/mcp-activity";
 import {
   createMcpHandler,
   originValidationResponse,
@@ -55,6 +56,7 @@ export type McpAuthenticate = (
 >;
 
 export interface McpHttpDependencies {
+  readonly activity: McpActivity;
   readonly initialized?: () => Promise<void>;
   readonly authenticate: McpAuthenticate;
   readonly dispatch: WorkerDispatch;
@@ -174,13 +176,14 @@ export async function handleMcpHttp(
 
   // Strip the credential before the SDK sees the request; tools receive it only through the
   // per-request server closure, and Worker bindings are a fresh object for this agent.
+  deps.activity.frame(message);
   const headers = new Headers(request.headers);
   headers.delete("Authorization");
   headers.delete("Cookie");
   const forwarded = new Request(request.url, { method: "POST", headers, body: text });
   const toolEnv = deps.toolEnv(auth.agentId);
   const handler = createMcpHandler(
-    () => createCommonsMcpServer(toolEnv, credential, deps.dispatch),
+    () => createCommonsMcpServer(toolEnv, credential, deps.dispatch, deps.activity),
     {
       legacy: "stateless",
       maxRequestBodySize: MCP_MAX_REQUEST_BYTES,

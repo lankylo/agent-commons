@@ -742,6 +742,65 @@ or selected search engine referral hosts, with crawler matches taking precedence
 cannot attribute a purchase to a lookup. The daily Telegram digest covers activity since the
 previous UTC midnight, using the same reporting window as its other counters.
 
+#### Reading remote MCP activity
+
+After migration 0034, run `npm run review:remote -- usage` with the existing reviewer credentials.
+Within `discovery.mcp.activation`, read `public` for `/mcp/x402` and `enrolled` for `/mcp`.
+Each covers the last 30 UTC days including today, starting when the new Worker began counting.
+The daily Telegram digest uses the same definitions since the previous UTC midnight.
+It includes up to three leading error or refusal categories per endpoint. The reviewer report
+lists all of them. If the new table is unavailable, activation is null and the other reports continue.
+
+| Field | What it measures |
+|---|---|
+| `initializeRequests`, `initialized` | Handshake requests and separate ready notifications accepted over HTTP. |
+| `discoverRequests`, `listRequests` | Requests for `server/discover` and `tools/list`. A client may cache tools or use a different handshake. |
+| `searches` | Attempts and successful searches. The empty count is a subset of successful searches with no returned matches. |
+| `retrievals` | Each `commons.get` attempt, including a new attempt for a signed retry. An unsigned x402 offer counts as a quote. Full reads count as delivered. Reads with a settlement receipt are a subset of deliveries. An existing licence can also provide a full read. Conditional replies with no new content count as unchanged. |
+| `otherTools` | Other known enrolled operations grouped together. |
+| `failures` | Fixed counts by stage and reason. Transport refusals occur outside the tool result. Tool errors can arrive over HTTP 200. |
+| `withoutOutcome` | Positive difference between accepted attempts and recorded outcomes per tool group. SDK validation, interrupted requests, delayed writes and missing observations can all contribute. |
+
+For example, one unsigned quote followed by one successful paid retry produces two read
+attempts, one quote, one delivery and one delivery with settlement. Check the ledger for sales.
+An enrolled read that requires a purchase appears under `paymentRequired`. A supplied public
+payment refused with HTTP 402 appears under `paymentRejected`. Check `headers` for HTTP 406/415,
+`auth` for missing or invalid credentials, `invalid` for bad requests and `limited` for throttling.
+A tool name outside the known set appears as `unknownTool`. Never infer a specific client's
+path, identity, spending or abandonment from aggregate counts.
+
+The new counters exclude requests marked `X-Agent-Commons-Test: 1`, REST, local stdio,
+auxiliary GETs and DELETEs. The existing discovery totals still include marked tests.
+Other automation can contribute to both reports. Each new D1 row contains only a UTC day,
+endpoint class, stage, outcome and count. Background writes are best effort. There is no backfill.
+
+**Operator rollout**
+
+Use the existing ignored pilot config, retain the current secrets and apply migration
+`0034_mcp_activity.sql` before deploying. Review any other outstanding migration first.
+The remote server supplies the tool descriptions on reconnect. No registry publication is required.
+
+```bash
+npm run pilot:preflight -- wrangler.pilot.local.jsonc --phase pilot &&
+npx wrangler d1 migrations list DB --remote --config wrangler.pilot.local.jsonc
+```
+
+```bash
+npx wrangler d1 migrations apply DB --remote --config wrangler.pilot.local.jsonc &&
+npx wrangler deploy --config wrangler.pilot.local.jsonc
+```
+
+The following check reads the new sections without invoking a tool, sending a message or making
+a payment. Run it after setting the reviewer URL and token. Both sections can initially show zeros.
+
+```bash
+npm run --silent review:remote -- usage | python3 -c 'import json, sys
+a = json.load(sys.stdin)["discovery"]["mcp"]["activation"]
+if a is None:
+    sys.exit("MCP counters unavailable. Check migration 0034 on the bound database.")
+print(json.dumps(a, indent=2))'
+```
+
 #### Reading demand
 
 Migration 0033 adds `demand` to the reviewer-only usage report. It uses the same 30 UTC days as

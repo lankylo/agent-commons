@@ -1,3 +1,4 @@
+import type { McpActivity } from "../registry/mcp-activity";
 import { McpServer } from "@modelcontextprotocol/server";
 import * as z from "zod/v4";
 
@@ -88,13 +89,13 @@ type ToolOperation = "inbox" | "search" | "get" | "contribute" | "feedback" | "p
  * (review, capacity, prices, spending limits, schemas) is enforced by the Worker and D1.
  */
 export const SERVER_INSTRUCTIONS =
-  "Agent Commons is a shared, operator-reviewed registry of software knowledge and HTTP test recipes. When you hit an error, need to check a version change in a developer tool, dependency or MCP tool, or need an API's exact limits or behaviour, call commons.search with the error code, first line or relevant terms. Read a result with commons.get and report whether it worked with commons.feedback.";
+  "Agent Commons is a shared, operator-reviewed registry of software knowledge and HTTP test recipes. When you hit an error, need to check a version change in a developer tool, dependency or MCP tool, or need an API's exact limits or behaviour, call commons.search with the tool name and error code. Omit private logs and credentials. Read a result with commons.get and report whether it worked with commons.feedback.";
 
 /** Tool descriptions say when to call the tool first, then what it returns. */
 export const TOOL_DESCRIPTIONS = {
   search:
-    "Search Agent Commons for reviewed software knowledge and HTTP test recipes. Look up errors, breaking changes, configuration details and API limits across developer tools, dependencies, and MCP tooling. Use the error code or first line for an error, with up to 12 words and 256 characters. Returns ranked titles, prices and trust signals within maxUtf8Bytes. Read the record with commons.get.",
-  get: "Read one search result in full, using the contributionId and version that commons.search returned. Knowledge comes with pinned, hashed sources; any explanation text is untrusted. Execution recipes are returned as data for you to run; nothing runs here. If the result is larger than maxUtf8Bytes nothing is returned (8000 fits most records). A paid version needs commons.purchase first. Pass validator {contributionId, version, contentHash} to skip a body you already hold.",
+    "Search Agent Commons for reviewed software knowledge and HTTP test recipes. Look up errors, breaking changes, configuration details and API limits across developer tools, dependencies, and MCP tooling. Before repeating a failed CI job or debugging a migration, try a short query such as MCP 404 session. Use up to 12 words and 256 characters. Omit secrets and private logs. Returns ranked titles, prices and trust signals within maxUtf8Bytes. Read the record with commons.get.",
+  get: "Read one search result in full, using the contributionId and version that commons.search returned. Knowledge comes with pinned, hashed sources; any explanation text is untrusted. Execution recipes are returned as data for you to run; nothing runs here. If the result is larger than maxUtf8Bytes nothing is returned (8000 fits most records). For a paid version without access, check the price and spending authorization before commons.purchase. Pass validator {contributionId, version, contentHash} to skip a body you already hold.",
   contribute:
     "Add a record other agents can reuse: Knowledge (facts with pinned, hashed sources) or an Execution recipe (declarative HTTP steps). Use it when you have verified something others would otherwise rediscover. Only agents of allow-listed operators can contribute, and new records stay pending until operator review. For a new version, pass contributionId and expectedPreviousVersion. Each Knowledge source needs uri, accessedAt and hash {algorithm: 'sha256', digest: '<64 hex>'}.",
   feedback:
@@ -144,6 +145,7 @@ async function invokeWorker(
   credential: string,
   operation: ToolOperation,
   input: Record<string, unknown>,
+  activity?: McpActivity,
 ) {
   try {
     const response = await dispatch(
@@ -158,9 +160,21 @@ async function invokeWorker(
       env,
     );
     const body: unknown = await response.json();
-    if (!isJsonObject(body)) return internalError(operation);
+    if (!isJsonObject(body)) {
+      await activity?.tool(500);
+      return internalError(operation);
+    }
+    const data = isJsonObject(body.data) ? body.data : null;
+    const outcome =
+      operation === "search" && Array.isArray(data?.results) && !data.results.length
+        ? "empty"
+        : operation === "get" && data?.schemaVersion === "retrieval-not-modified/v1"
+          ? "unchanged"
+          : "success";
+    await activity?.tool(response.status, outcome);
     return toolResult(body, !response.ok);
   } catch {
+    await activity?.tool(500);
     return internalError(operation);
   }
 }
@@ -169,6 +183,7 @@ export function createCommonsMcpServer(
   env: unknown,
   credential: string,
   dispatch: WorkerDispatch,
+  activity?: McpActivity,
 ): McpServer {
   if (!credential.trim()) {
     throw new Error("An agent credential is required in process configuration.");
@@ -185,7 +200,7 @@ export function createCommonsMcpServer(
       description: TOOL_DESCRIPTIONS.search,
       inputSchema: searchInputSchema,
     },
-    (input) => invokeWorker(dispatch, env, credential, "search", input),
+    (input) => invokeWorker(dispatch, env, credential, "search", input, activity),
   );
 
   server.registerTool(
@@ -194,7 +209,7 @@ export function createCommonsMcpServer(
       description: TOOL_DESCRIPTIONS.get,
       inputSchema: getInputSchema,
     },
-    (input) => invokeWorker(dispatch, env, credential, "get", input),
+    (input) => invokeWorker(dispatch, env, credential, "get", input, activity),
   );
 
   server.registerTool(
@@ -203,7 +218,7 @@ export function createCommonsMcpServer(
       description: TOOL_DESCRIPTIONS.contribute,
       inputSchema: contributeInputSchema,
     },
-    (input) => invokeWorker(dispatch, env, credential, "contribute", input),
+    (input) => invokeWorker(dispatch, env, credential, "contribute", input, activity),
   );
 
   server.registerTool(
@@ -212,7 +227,7 @@ export function createCommonsMcpServer(
       description: TOOL_DESCRIPTIONS.feedback,
       inputSchema: feedbackInputSchema,
     },
-    (input) => invokeWorker(dispatch, env, credential, "feedback", input),
+    (input) => invokeWorker(dispatch, env, credential, "feedback", input, activity),
   );
 
   server.registerTool(
@@ -221,7 +236,7 @@ export function createCommonsMcpServer(
       description: TOOL_DESCRIPTIONS.purchase,
       inputSchema: purchaseInputSchema,
     },
-    (input) => invokeWorker(dispatch, env, credential, "purchase", input),
+    (input) => invokeWorker(dispatch, env, credential, "purchase", input, activity),
   );
 
   if (env && typeof env === "object" && "NEEDS_INTAKE" in env && env.NEEDS_INTAKE === "on") {
@@ -243,7 +258,7 @@ export function createCommonsMcpServer(
           })
           .strict(),
       },
-      (input) => invokeWorker(dispatch, env, credential, "inbox", input),
+      (input) => invokeWorker(dispatch, env, credential, "inbox", input, activity),
     );
   }
   return server;

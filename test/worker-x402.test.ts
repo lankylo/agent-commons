@@ -847,6 +847,8 @@ describe("x402 over MCP", () => {
     try {
       const { tools } = await client.listTools();
       expect(tools.map((t) => t.name)).toEqual(["commons.search", "commons.get"]);
+      expect(tools[0].description).toContain("MCP 404 session");
+      expect(tools[1].description).toContain("spending authorization");
       const search = async (query: string) =>
         (await client.callTool({
           name: "commons.search",
@@ -891,6 +893,15 @@ describe("x402 over MCP", () => {
       });
       expect(after.mcp.publicInitializations).toBe(before.mcp.publicInitializations + 1);
       expect(after.mcp.successfulTools).toBe(before.mcp.successfulTools + 2);
+      expect(after.mcp.activation?.public).toMatchObject({
+        initialized: 1,
+        initializeRequests: 1,
+        listRequests: 1,
+        searches: { attempts: 3, successful: 2, empty: 1, withoutOutcome: 0 },
+        retrievals: { attempts: 1, quotes: 1, delivered: 0, withSettlement: 0, withoutOutcome: 0 },
+        failures: [{ stage: "search", reason: "invalid", count: 1 }],
+      });
+      expect(after.mcp.activation?.enrolled.initialized).toBe(0);
       expect(after.quotes.record).toBe(before.quotes.record + 1);
       expect(after.topMatches[0].appearances).toBeGreaterThanOrEqual(2);
       expect(JSON.stringify(after)).not.toContain("absentsensitiveword");
@@ -992,6 +1003,14 @@ describe("x402 over MCP", () => {
       expect(after.purchases).toBe(before.purchases + 1);
       expect(after.skill.purchases).toBe(before.skill.purchases + 1);
       expect(after.mcp.publicGets).toBe(before.mcp.publicGets + 2);
+      const prior = before.mcp.activation!.public.retrievals;
+      expect(after.mcp.activation!.public.retrievals).toEqual({
+        ...prior,
+        attempts: prior.attempts + 2,
+        delivered: prior.delivered + 2,
+        withSettlement: prior.withSettlement + 1,
+      });
+      expect(JSON.stringify(after.mcp.activation)).not.toContain(payer);
       expect(after.buyers).toBe(before.buyers + 1);
       expect(after.repeatBuyers).toBe(before.repeatBuyers);
       const second = await paidGet(
@@ -1025,6 +1044,13 @@ describe("x402 over MCP", () => {
       const cheap = await paidGet(client, id, paymentPayload(wallet(), 1));
       expect(cheap.isError).toBe(true);
       expect(cheap.structuredContent.error).toBe("requirements_mismatch");
+      const stats = (await discoveryReport(db, new Date(START), 1)).mcp.activation!;
+      expect(stats.public.failures).toContainEqual({
+        stage: "get",
+        reason: "paymentRejected",
+        count: 2,
+      });
+      expect(JSON.stringify(stats)).not.toContain("not a payload");
       expect(facilitator.verifies).toBe(0);
     } finally {
       await client.close();

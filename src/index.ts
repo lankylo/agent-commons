@@ -1,3 +1,4 @@
+import { observeMcp, type McpActivity } from "./registry/mcp-activity";
 import { CredentialService } from "./identity/credentials";
 import type { AgentId, OperatorId } from "./identity/types";
 import { ContributionSearch } from "./registry/search";
@@ -778,9 +779,15 @@ async function anonymousRateLimit(
 type Background = Pick<ExecutionContext, "waitUntil">;
 
 /** The x402 MCP endpoint: each paid tool call goes through the REST paid-retrieval route. */
-function serveX402Mcp(request: Request, env: WorkerEnv, ctx?: Background): Promise<Response> {
+function serveX402Mcp(
+  request: Request,
+  env: WorkerEnv,
+  activity: McpActivity,
+  ctx?: Background,
+): Promise<Response> {
   const test = request.headers.get(TEST_HEADER) === "1";
   return handleX402McpHttp(request, env, {
+    activity,
     x402: x402ConfigOf(env).mode,
     limit: async (mcpRequest) => {
       if (!env.DB)
@@ -1987,26 +1994,31 @@ const router = {
     }
     // x402 MCP: no credential; metadata search and paid retrieval (docs/x402.md).
     if (pathname === X402_MCP_PATH) {
-      return serveX402Mcp(request, workerEnv, ctx);
+      return observeMcp(request, "public", workerEnv, ctx, (activity) =>
+        serveX402Mcp(request, workerEnv, activity, ctx),
+      );
     }
     if (pathname === MCP_PATH) {
-      return handleMcpHttp(request, workerEnv, {
-        authenticate: async (mcpRequest) => {
-          const result = await authenticateAndRateLimit(mcpRequest, workerEnv, "MCP access");
-          return result.ok ? { ok: true, agentId: result.actor.agentId } : result;
-        },
-        initialized: () => countDiscovery(workerEnv, "enrolledInit"),
-        dispatch: async (toolRequest, toolEnv) => {
-          if (request.headers.get(TEST_HEADER) === "1") toolRequest.headers.set(TEST_HEADER, "1");
-          const response = await worker.fetch(toolRequest, toolEnv);
-          if (response.ok) await countDiscovery(workerEnv, "enrolledTool");
-          return response;
-        },
-        toolEnv: (agentId) => ({
-          ...workerEnv,
-          [MCP_PRECHARGE]: { agentId, used: false } satisfies McpPrecharge,
+      return observeMcp(request, "enrolled", workerEnv, ctx, (activity) =>
+        handleMcpHttp(request, workerEnv, {
+          activity,
+          authenticate: async (mcpRequest) => {
+            const result = await authenticateAndRateLimit(mcpRequest, workerEnv, "MCP access");
+            return result.ok ? { ok: true, agentId: result.actor.agentId } : result;
+          },
+          initialized: () => countDiscovery(workerEnv, "enrolledInit"),
+          dispatch: async (toolRequest, toolEnv) => {
+            if (request.headers.get(TEST_HEADER) === "1") toolRequest.headers.set(TEST_HEADER, "1");
+            const response = await worker.fetch(toolRequest, toolEnv);
+            if (response.ok) await countDiscovery(workerEnv, "enrolledTool");
+            return response;
+          },
+          toolEnv: (agentId) => ({
+            ...workerEnv,
+            [MCP_PRECHARGE]: { agentId, used: false } satisfies McpPrecharge,
+          }),
         }),
-      });
+      );
     }
     if (pathname.startsWith("/v1/commons/")) {
       const mode = resolvePilotMode(workerEnv.PILOT_MODE);
