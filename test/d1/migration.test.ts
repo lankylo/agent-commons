@@ -115,6 +115,22 @@ beforeEach(() => {
 });
 
 describe("clean migration", () => {
+  it("preserves existing discovery counts and starts MCP activity empty on upgrade", () => {
+    const old = freshDb("0034");
+    try {
+      old.exec("INSERT INTO discovery_daily_counts VALUES ('2026-12-25','publicInit','',0,208)");
+      old.exec(migrationSql("0034_mcp_activity.sql"));
+      expect(
+        old.prepare("SELECT count FROM discovery_daily_counts WHERE event='publicInit'").get(),
+      ).toMatchObject({ count: 208 });
+      expect(old.prepare("SELECT count(*) AS n FROM mcp_daily_counts").get()).toMatchObject({
+        n: 0,
+      });
+    } finally {
+      old.close();
+    }
+  });
+
   it("creates every designed table and index on an empty database", () => {
     const names = db
       .prepare(
@@ -163,6 +179,7 @@ describe("clean migration", () => {
         "demand_daily_counts",
         "discovery_daily_counts",
         "skill_daily_counts",
+        "mcp_daily_counts",
         "version_platform_state",
         "version_public_previews",
         "version_quality_decisions",
