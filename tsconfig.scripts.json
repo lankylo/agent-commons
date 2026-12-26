@@ -8,6 +8,7 @@
     "scripts/review-remote.ts",
     "scripts/sellers-cli.ts",
     "scripts/check-quotes-cli.ts",
+    "scripts/mcp-discovery.ts",
     "scripts/pilot-preflight.ts"
   ]
 }

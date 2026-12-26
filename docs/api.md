@@ -845,10 +845,11 @@ npx wrangler deploy --config wrangler.pilot.local.jsonc
 
 ### MCP Registry listing
 
-`server.json` lists the credential-free `/mcp/x402` remote first for clients that take only
-the first URL. Search is free. A new paid read still requires x402. The second remote,
-`/mcp`, requires an enrolled agent's secret Authorization header. Existing client configurations
-can retain their original URL. Never copy an enrolled credential to the public remote.
+The official registry manifest `server.json` lists only the credential-free `/mcp/x402`
+remote so importers that choose the first or last entry agree. Search and unsigned quotes
+are free. A new paid read still requires x402. The website's `/.well-known/mcp.json` card
+also advertises `/mcp` for enrolled agents with a secret Authorization header.
+Existing clients keep their configured URLs. Never copy credentials to the public remote.
 
 The owner publishes `io.github.lankylo/agent-commons` separately from the Worker deployment.
 See the [rollout guide](public-mcp-rollout.md). Enrollment remains uncapped. The pilot caps

@@ -690,6 +690,7 @@ Live payments are on (owner decision; see the Decision Log, 2026-11-20). The leg
 
 | Date | Decision | Reason |
 |---|---|---|
+| 2026-12-26 | Publish only the public MCP remote in registry 0.1.5. Keep both URLs on the website, add task-specific tool titles and describe when to search. | Importers disagree about which remote to select. A single URL removes that ambiguity. Use the offline benchmark for wording comparisons and live counters to assess adoption. |
 | 2026-12-26 | List anonymous MCP search first in the registry. Offer a separate public connection on enrolled 401s and count header presence only. | Help first-URL clients reach search, preserve credential boundaries and distinguish missing headers from rejected ones without guessing about historical data. |
 | 2026-12-26 | Count remote MCP handshake requests, ready notifications, tool discovery, attempts and outcomes per endpoint and UTC day. Keep unsigned quotes separate from failed payments and full reads. | Diagnose where activity stops without recording identities, arguments, raw errors or session histories. Keep accounting independent of optional analytics. |
 | 2026-12-24 | Batch anonymous x402 limits, check listing and price together and defer optional quote counters. Allow credential-free browser access to public search, JSON previews and x402 REST retrieval. | Shorten the quote path while preserving payment checks and keeping protected routes private. Compare client and Worker timings before considering placement. |
@@ -864,7 +865,9 @@ Do not expand scope solely to solve speculative future problems.
 - [x] Verify both MCP routes, tool guidance, aggregate outcomes, privacy boundaries and Telegram reporting locally (PR #44).
 - [x] Apply D1 migration 0034 and deploy PR #44.
 - [x] Verify anonymous-first registry order, enrolled 401 guidance and aggregate authentication counts locally.
-- [ ] Follow the [public MCP rollout](docs/public-mcp-rollout.md) for migration 0035, Worker deployment, Glama testing and registry 0.1.4. Check the reviewer report and scheduled digest.
+- [x] Apply migration 0035, deploy the Worker and publish registry 0.1.4. Confirm the public tools and enrolled 401 counts.
+- [x] Validate the public-only registry manifest, public tool metadata, payment boundaries and [local benchmark](docs/public-mcp-rollout.md#offline-tool-discovery-benchmark).
+- [ ] Follow the [public MCP rollout](docs/public-mcp-rollout.md) for Worker deployment, registry 0.1.5 and Glama verification. Review the scheduled digest and compare usage after directory refresh.
 - [ ] Check the catalog after the next eligible settlement and separate evaluations from independent purchases in the [demand report](docs/api.md#reading-demand).
 - [x] Trial local CodeGraph on the public repository. Verify index scope, compare caller locations, test local MCP and run the full repository checks.
 
@@ -936,7 +939,7 @@ After every completed development task:
 
 ### Session Handoff Summary
 
-**MCP endpoint selection (awaiting rollout).** PR #44 is deployed. The [rollout guide](docs/public-mcp-rollout.md) covers the additive migration, Worker, Glama profile and separate registry publication. Check [remote MCP activity](docs/api.md#reading-remote-mcp-activity) for missing, rejected and unclassified headers. The public search path needs no credentials. Paid retrieval and enrolled access rules are unchanged.
+**Public MCP discovery (awaiting rollout).** PR #45 and registry 0.1.4 are live. Glama selected the protected URL after the registry changed remote order. The [rollout guide](docs/public-mcp-rollout.md) covers the Worker update, separate registry publication and Glama recheck. No new migration. The public tool titles improved top-five matches from 11 to 15 of 21 in the local synthetic benchmark. Check [remote MCP activity](docs/api.md#reading-remote-mcp-activity) for actual search and retrieval outcomes.
 
 **Public quotes (PR #43, deployed).** The median for three explicit quotes from the same checker fell from 1,578 ms to 441 ms. The operator measured 165 ms from a separate Codespace. Public browser headers and seller declarations passed the live checks.
 
