@@ -690,6 +690,7 @@ Live payments are on (owner decision; see the Decision Log, 2026-11-20). The leg
 
 | Date | Decision | Reason |
 |---|---|---|
+| 2026-12-26 | List anonymous MCP search first in the registry. Offer a separate public connection on enrolled 401s and count header presence only. | Help first-URL clients reach search, preserve credential boundaries and distinguish missing headers from rejected ones without guessing about historical data. |
 | 2026-12-26 | Count remote MCP handshake requests, ready notifications, tool discovery, attempts and outcomes per endpoint and UTC day. Keep unsigned quotes separate from failed payments and full reads. | Diagnose where activity stops without recording identities, arguments, raw errors or session histories. Keep accounting independent of optional analytics. |
 | 2026-12-24 | Batch anonymous x402 limits, check listing and price together and defer optional quote counters. Allow credential-free browser access to public search, JSON previews and x402 REST retrieval. | Shorten the quote path while preserving payment checks and keeping protected routes private. Compare client and Worker timings before considering placement. |
 | 2026-12-23 | Share the paid retrieval contract across Bazaar and public discovery. Serve optional seller files only on the canonical HTTPS origin. Keep the 402 Index editing token in private operator storage. | Directories can inspect a realistic request and synthetic response without reading paid records. Operators can prove ownership and request an independent delivery check without changing settlement. |
@@ -861,7 +862,9 @@ Do not expand scope solely to solve speculative future problems.
 - [x] Verify anonymous limit accounting, unsigned quote timing, optional counters and browser headers locally (PR #43).
 - [x] Deploy PR #43 and [compare quote timings](docs/public-quotes.md). Check the pending Lumière test separately.
 - [x] Verify both MCP routes, tool guidance, aggregate outcomes, privacy boundaries and Telegram reporting locally (PR #44).
-- [ ] Apply D1 migration 0034, deploy PR #44 and check [remote MCP activity](docs/api.md#reading-remote-mcp-activity) in the reviewer report and next scheduled digest.
+- [x] Apply D1 migration 0034 and deploy PR #44.
+- [x] Verify anonymous-first registry order, enrolled 401 guidance and aggregate authentication counts locally.
+- [ ] Follow the [public MCP rollout](docs/public-mcp-rollout.md) for migration 0035, Worker deployment, Glama testing and registry 0.1.4. Check the reviewer report and scheduled digest.
 - [ ] Check the catalog after the next eligible settlement and separate evaluations from independent purchases in the [demand report](docs/api.md#reading-demand).
 - [x] Trial local CodeGraph on the public repository. Verify index scope, compare caller locations, test local MCP and run the full repository checks.
 
@@ -933,7 +936,7 @@ After every completed development task:
 
 ### Session Handoff Summary
 
-**Remote MCP activity (PR #44, awaiting rollout).** The [operator guide](docs/api.md#reading-remote-mcp-activity) covers the new daily counters, failure categories and verification steps. The Worker needs migration 0034 before deployment. Existing reviewer access and Telegram settings are sufficient. No changes to billing or tool arguments.
+**MCP endpoint selection (awaiting rollout).** PR #44 is deployed. The [rollout guide](docs/public-mcp-rollout.md) covers the additive migration, Worker, Glama profile and separate registry publication. Check [remote MCP activity](docs/api.md#reading-remote-mcp-activity) for missing, rejected and unclassified headers. The public search path needs no credentials. Paid retrieval and enrolled access rules are unchanged.
 
 **Public quotes (PR #43, deployed).** The median for three explicit quotes from the same checker fell from 1,578 ms to 441 ms. The operator measured 165 ms from a separate Codespace. Public browser headers and seller declarations passed the live checks.
 

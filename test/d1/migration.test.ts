@@ -114,6 +114,28 @@ beforeEach(() => {
   addVersion(E, 1, "execution", AG, OP);
 });
 
+it("preserves legacy MCP 401 totals and constrains their new subcounts", () => {
+  const old = freshDb("0035");
+  try {
+    old.exec("INSERT INTO mcp_daily_counts VALUES ('2026-12-26','enrolled','transport','auth',7)");
+    old.exec(migrationSql("0035_mcp_auth.sql"));
+    expect(
+      old.prepare("SELECT count,auth_missing,auth_rejected FROM mcp_daily_counts").get(),
+    ).toEqual({ count: 7, auth_missing: 0, auth_rejected: 0 });
+    expect(() => old.exec("UPDATE mcp_daily_counts SET auth_missing=6,auth_rejected=2")).toThrow(
+      /CHECK/,
+    );
+    old.exec(
+      "INSERT INTO mcp_daily_counts(day,endpoint,stage,outcome,count) VALUES ('2026-12-26','public','list','request',1)",
+    );
+    expect(() =>
+      old.exec("UPDATE mcp_daily_counts SET auth_missing=1 WHERE endpoint='public'"),
+    ).toThrow(/CHECK/);
+  } finally {
+    old.close();
+  }
+});
+
 describe("clean migration", () => {
   it("preserves existing discovery counts and starts MCP activity empty on upgrade", () => {
     const old = freshDb("0034");

@@ -440,6 +440,29 @@ describe("remote Streamable HTTP MCP endpoint", () => {
     expect(raw.headers.get("Retry-After")).not.toBeNull();
   });
 
+  it("breaks down enrolled 401s without counting test probes or disclosing the reason", async () => {
+    const before = (await activity()).enrolled.authentication;
+    const missing = await post(initialize);
+    const rejected = await post(initialize, { Authorization: "Bearer not-a-real-credential" });
+    expect(missing.status).toBe(401);
+    expect(rejected.status).toBe(401);
+    expect(await missing.json()).toEqual(await rejected.json());
+    expect((await post(initialize, { Authorization: "Basic synthetic" })).status).toBe(401);
+    expect((await post(initialize, { "X-Agent-Commons-Test": "1" })).status).toBe(401);
+    const after = (await activity()).enrolled;
+    expect(after.authentication).toEqual({
+      total: before.total + 3,
+      missing: before.missing + 1,
+      rejected: before.rejected + 2,
+      unclassified: before.unclassified,
+    });
+    expect(after.failures).toContainEqual({
+      stage: "transport",
+      reason: "auth",
+      count: before.total + 3,
+    });
+  });
+
   it("requires a valid Bearer credential on every request, including initialization", async () => {
     await expect(connect(undefined)).rejects.toThrow();
     const agent = await createAgent();
@@ -661,7 +684,7 @@ describe("remote Streamable HTTP MCP endpoint", () => {
     await expect(
       db
         .prepare(
-          "INSERT INTO mcp_daily_counts VALUES ('2026-11-15','enrolled','search','sensitive-fixture',1)",
+          "INSERT INTO mcp_daily_counts(day,endpoint,stage,outcome,count) VALUES ('2026-11-15','enrolled','search','sensitive-fixture',1)",
         )
         .run(),
     ).rejects.toThrow();

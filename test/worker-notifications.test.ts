@@ -356,7 +356,7 @@ describe("new-item notifications", () => {
   it("sends a daily summary with what is still waiting and the reconciliation result", async () => {
     await db
       .prepare(
-        `INSERT INTO mcp_daily_counts VALUES
+        `INSERT INTO mcp_daily_counts(day,endpoint,stage,outcome,count) VALUES
      ('2026-11-19','public','list','request',90),
      ('2026-11-20','public','list','request',8),
      ('2026-11-20','public','get','request',3),
@@ -366,11 +366,17 @@ describe("new-item notifications", () => {
      ('2026-11-20','enrolled','transport','auth',5)`,
       )
       .run();
+    await db
+      .prepare(
+        "UPDATE mcp_daily_counts SET auth_missing=2,auth_rejected=1 WHERE day='2026-11-20' AND endpoint='enrolled' AND outcome='auth'",
+      )
+      .run();
     await worker.scheduled({ cron: "17 3 * * *" }, env({}, START + DAY));
     const text = message();
     expect(text).toContain("tools/list 8");
     expect(text).toContain("Read attempts 3, delivered 1, quotes 1, with settlement 1");
     expect(text).toContain("get/paymentRejected 1");
+    expect(text).toContain("MCP 401s 5, missing header 2, rejected header 1, unclassified 2");
     expect(text).toContain("transport/auth 5");
     expect(text.startsWith("Agent Commons: daily summary")).toBe(true);
     expect(text).toContain("Public searches 0");

@@ -2096,7 +2096,7 @@ const worker = {
     const response = await router.fetch(request, env, ctx);
     if (pathname !== MCP_PATH && !pathname.startsWith("/v1/commons/"))
       return publicResponse(request, pathname, response);
-    return withOnboardingHint(response, (env ?? {}) as WorkerEnv);
+    return withOnboardingHint(response, (env ?? {}) as WorkerEnv, pathname);
   },
 
   /**

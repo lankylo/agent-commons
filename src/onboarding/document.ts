@@ -292,6 +292,7 @@ export function handleOnboarding(request: Request, env: OnboardingEnv): Response
 export async function withOnboardingHint(
   response: Response,
   env: OnboardingEnv,
+  pathname: string,
 ): Promise<Response> {
   if (response.status !== 401) return response;
   const url = onboardingUrl(env);
@@ -306,13 +307,31 @@ export async function withOnboardingHint(
     return response;
   }
   const details = isRecord(body.error.details) ? body.error.details : {};
+  const error = {
+    ...body.error,
+    message: body.error.message,
+    details: { ...details, onboarding: url },
+  };
+  // Only advertise a public search that can be reached on the configured canonical host.
+  // Never redirect an enrolled request or forward its Authorization header.
+  if (pathname === MCP_PATH && publicSearchConfigOf(env)) {
+    const mcp = resolveMcpHttpConfig(env);
+    const target = new URL(X402_MCP_PATH, url);
+    if (mcp.state === "on" && mcp.allowedHostnames.includes(target.hostname)) {
+      error.message = `This endpoint requires enrollment. For free search, connect separately to ${target.href} without credentials.`;
+      Object.assign(error.details, {
+        publicMcp: target.href,
+        freeTool: "commons.search",
+        enrollmentRequired: true,
+        publicSearchRequiresEnrollment: false,
+        publicSearchRequiresWallet: false,
+      });
+    }
+  }
   const headers = new Headers(response.headers);
   headers.delete("Content-Length");
   headers.append("Link", `<${url}>; rel="help"`);
-  return Response.json(
-    { ...body, error: { ...body.error, details: { ...details, onboarding: url } } },
-    { status: 401, headers },
-  );
+  return Response.json({ ...body, error }, { status: 401, headers });
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
