@@ -1,3 +1,4 @@
+import { mcpActivitySummary } from "../src/registry/mcp-activity";
 import { NeedsIntake } from "../src/registry/needs";
 import { linkNeed } from "../src/registry/needs-inbox";
 import { execFileSync } from "node:child_process";
@@ -20,6 +21,7 @@ type Payload = Record<string, unknown>;
 
 const HOST = "commons.test";
 const MCP_URL = `https://${HOST}/mcp`;
+const activity = () => mcpActivitySummary(db, "2026-11-15");
 const clock = new Date("2026-11-15T00:00:00.000Z");
 
 let proxy: PlatformProxy<RegistryEnv>;
@@ -318,6 +320,22 @@ describe("remote Streamable HTTP MCP endpoint", () => {
       });
       expect(errorCode(refused)).toBe("contribution_not_allowed");
 
+      const stats = await activity();
+      expect(stats.enrolled).toMatchObject({
+        initialized: 2,
+        initializeRequests: 2,
+        listRequests: 1,
+        searches: { attempts: 2, successful: 2, withoutOutcome: 0 },
+        retrievals: { attempts: 4, delivered: 3, withoutOutcome: 0 },
+      });
+      expect(stats.enrolled.failures).toContainEqual({
+        stage: "get",
+        reason: "notFound",
+        count: 1,
+      });
+      expect(stats.public.initialized).toBe(0);
+      for (const value of [owner.token, knowledgeId, "httpbin"])
+        expect(JSON.stringify(stats)).not.toContain(value);
       const outputs = JSON.stringify([knowledge, execution, search, exactV1, recipe, feedback]);
       expect(outputs).not.toContain(owner.token);
       expect(outputs).not.toContain(consumer.token);
@@ -333,6 +351,7 @@ describe("remote Streamable HTTP MCP endpoint", () => {
 
   it("separates marked empty enrolled searches over MCP", async () => {
     const agent = await createAgent();
+    const before = await activity();
     const client = await connect(agent.token, env(), { testTraffic: true });
     try {
       const response = await call(client, "commons.search", {
@@ -340,6 +359,7 @@ describe("remote Streamable HTTP MCP endpoint", () => {
         maxUtf8Bytes: 16000,
       });
       expect(response.isError).toBeUndefined();
+      expect(await activity()).toEqual(before);
       expect(
         await db
           .prepare(
@@ -610,6 +630,41 @@ describe("remote Streamable HTTP MCP endpoint", () => {
     );
     const unknownText = await unknownTool.text();
     expect(unknownText).not.toContain(agent.token);
+    const stats = (await activity()).enrolled;
+    for (const reason of ["tooLarge", "invalid", "headers", "unknownTool"])
+      expect(stats.failures.some((f) => f.reason === reason)).toBe(true);
+    expect(JSON.stringify(stats)).not.toContain("commons.preview");
+  });
+
+  it("separates a malformed tool call from a completed search and keeps SDK inputs private", async () => {
+    const agent = await createAgent();
+    const headers = { Authorization: "Bearer " + agent.token };
+    const before = (await activity()).enrolled.searches;
+    const response = await post(
+      {
+        jsonrpc: "2.0",
+        id: 31,
+        method: "tools/call",
+        params: { name: "commons.search", arguments: { query: "sensitive-fixture" } },
+      },
+      headers,
+    );
+    await response.text();
+    const stats = await activity();
+    expect(stats.enrolled.searches).toEqual({
+      ...before,
+      attempts: before.attempts + 1,
+      withoutOutcome: before.withoutOutcome + 1,
+    });
+    const rows = await db.prepare("SELECT * FROM mcp_daily_counts").all();
+    expect(JSON.stringify(rows.results)).not.toContain("sensitive-fixture");
+    await expect(
+      db
+        .prepare(
+          "INSERT INTO mcp_daily_counts VALUES ('2026-11-15','enrolled','search','sensitive-fixture',1)",
+        )
+        .run(),
+    ).rejects.toThrow();
   });
 
   it("preserves read-only pilot mode and fails closed on invalid pilot settings", async () => {

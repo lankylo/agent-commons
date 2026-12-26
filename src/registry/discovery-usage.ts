@@ -1,3 +1,4 @@
+import { mcpActivitySummary } from "./mcp-activity";
 import { demandWrite } from "./demand";
 
 /** Only fixed event names and already-public matches cross the reporting boundary. */
@@ -125,6 +126,7 @@ export async function discoverySummary(db: D1Database, sinceDay: string) {
     sinceDay,
     publicSearches: { total: rest + mcp, rest, mcp, zeroResults: counts.get("zeroResults") ?? 0 },
     mcp: {
+      activation: await mcpActivitySummary(db, sinceDay).catch(() => null),
       publicInitializations: counts.get("publicInit") ?? 0,
       enrolledInitializations: counts.get("enrolledInit") ?? 0,
       successfulTools: enrolled + mcp + paidReads,

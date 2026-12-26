@@ -690,6 +690,7 @@ Live payments are on (owner decision; see the Decision Log, 2026-11-20). The leg
 
 | Date | Decision | Reason |
 |---|---|---|
+| 2026-12-26 | Count remote MCP handshake requests, ready notifications, tool discovery, attempts and outcomes per endpoint and UTC day. Keep unsigned quotes separate from failed payments and full reads. | Diagnose where activity stops without recording identities, arguments, raw errors or session histories. Keep accounting independent of optional analytics. |
 | 2026-12-24 | Batch anonymous x402 limits, check listing and price together and defer optional quote counters. Allow credential-free browser access to public search, JSON previews and x402 REST retrieval. | Shorten the quote path while preserving payment checks and keeping protected routes private. Compare client and Worker timings before considering placement. |
 | 2026-12-23 | Share the paid retrieval contract across Bazaar and public discovery. Serve optional seller files only on the canonical HTTPS origin. Keep the 402 Index editing token in private operator storage. | Directories can inspect a realistic request and synthetic response without reading paid records. Operators can prove ownership and request an independent delivery check without changing settlement. |
 | 2026-12-22 | Count search gaps by fixed topic and previews by exact listing. Separate notice inclusion, acknowledgement and later purchases. Show computed counts and context estimates before purchase. | Guide new content choices without retaining search text, exposing paid material or inferring purchase intent from probes. |
@@ -858,7 +859,9 @@ Do not expand scope solely to solve speculative future problems.
 - [x] Verify the Bazaar schemas, optional seller routes and operator tooling with synthetic data (PR #42).
 - [x] Deploy the [seller setup](docs/seller-discovery.md), check the public files, validate Coinbase and request a Lumière retest (PR #42).
 - [x] Verify anonymous limit accounting, unsigned quote timing, optional counters and browser headers locally (PR #43).
-- [ ] Confirm the Lumière result, then [compare quote timings](docs/public-quotes.md) in the same Codespace before and after manual deployment of PR #43.
+- [x] Deploy PR #43 and [compare quote timings](docs/public-quotes.md). Check the pending Lumière test separately.
+- [x] Verify both MCP routes, tool guidance, aggregate outcomes, privacy boundaries and Telegram reporting locally (PR #44).
+- [ ] Apply D1 migration 0034, deploy PR #44 and check [remote MCP activity](docs/api.md#reading-remote-mcp-activity) in the reviewer report and next scheduled digest.
 - [ ] Check the catalog after the next eligible settlement and separate evaluations from independent purchases in the [demand report](docs/api.md#reading-demand).
 - [x] Trial local CodeGraph on the public repository. Verify index scope, compare caller locations, test local MCP and run the full repository checks.
 
@@ -930,7 +933,9 @@ After every completed development task:
 
 ### Session Handoff Summary
 
-**Public quotes (PR #43, awaiting rollout).** Local tests cover concurrent rate limits, optional counters, failure responses, browser access boundaries and the timing command. Keep the pilot config and placement unchanged. Wait for the independent test result, then run the [unsigned checks](docs/public-quotes.md) around the manual deployment. No migration or wallet action.
+**Remote MCP activity (PR #44, awaiting rollout).** The [operator guide](docs/api.md#reading-remote-mcp-activity) covers the new daily counters, failure categories and verification steps. The Worker needs migration 0034 before deployment. Existing reviewer access and Telegram settings are sufficient. No changes to billing or tool arguments.
+
+**Public quotes (PR #43, deployed).** The median for three explicit quotes from the same checker fell from 1,578 ms to 441 ms. The operator measured 165 ms from a separate Codespace. Public browser headers and seller declarations passed the live checks.
 
 **Seller discovery (PR #42, deployed).** The operator checked the two public ownership files, Base quote and declaration and requested a second Lumière test after the listing change. Keep the editing token in private storage. Directory metadata and scores are managed externally.
 

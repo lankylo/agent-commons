@@ -354,8 +354,24 @@ describe("new-item notifications", () => {
   });
 
   it("sends a daily summary with what is still waiting and the reconciliation result", async () => {
+    await db
+      .prepare(
+        `INSERT INTO mcp_daily_counts VALUES
+     ('2026-11-19','public','list','request',90),
+     ('2026-11-20','public','list','request',8),
+     ('2026-11-20','public','get','request',3),
+     ('2026-11-20','public','get','quote',1),
+     ('2026-11-20','public','get','settled',1),
+     ('2026-11-20','public','get','paymentRejected',1),
+     ('2026-11-20','enrolled','transport','auth',5)`,
+      )
+      .run();
     await worker.scheduled({ cron: "17 3 * * *" }, env({}, START + DAY));
     const text = message();
+    expect(text).toContain("tools/list 8");
+    expect(text).toContain("Read attempts 3, delivered 1, quotes 1, with settlement 1");
+    expect(text).toContain("get/paymentRejected 1");
+    expect(text).toContain("transport/auth 5");
     expect(text.startsWith("Agent Commons: daily summary")).toBe(true);
     expect(text).toContain("Public searches 0");
     expect(text).toContain("sample probes 0");

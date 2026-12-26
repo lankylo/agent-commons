@@ -231,6 +231,39 @@ async function count(db: D1Database, sql: string, ...params: unknown[]): Promise
   return Number((await statement.first<{ n: number }>())?.n ?? 0);
 }
 
+function activationLines(
+  activation: Awaited<ReturnType<typeof discoverySummary>>["mcp"]["activation"],
+) {
+  if (!activation) return ["Activation counts unavailable"];
+  return (["public", "enrolled"] as const).flatMap((endpoint) => {
+    const row = activation[endpoint];
+    const { searches, retrievals, otherTools } = row;
+    const pending = searches.withoutOutcome + retrievals.withoutOutcome + otherTools.withoutOutcome;
+    const route = endpoint === "public" ? "Public x402" : "Enrolled";
+    const lines = [
+      `${route} — initialize ${row.initializeRequests}, ready ${row.initialized}, discover ${row.discoverRequests}, tools/list ${row.listRequests}`,
+      `Search attempts ${searches.attempts}, successful ${searches.successful}, empty ${searches.empty}`,
+      `Read attempts ${retrievals.attempts}, delivered ${retrievals.delivered}` +
+        (endpoint === "public"
+          ? `, quotes ${retrievals.quotes}, with settlement ${retrievals.withSettlement}`
+          : `, unchanged ${retrievals.unchanged}`),
+    ];
+    const errors = row.failures.reduce((sum, item) => sum + item.count, 0);
+    if (errors || pending) {
+      const top = row.failures
+        .slice(0, 3)
+        .map((item) => `${item.stage}/${item.reason} ${item.count}`)
+        .join(", ");
+      lines.push(
+        `Errors and refusals ${errors}` +
+          (top ? ` (${top})` : "") +
+          `, calls without recorded outcome ${pending}`,
+      );
+    }
+    return lines;
+  });
+}
+
 /** The daily summary; sent once per daily run. */
 export async function dailyDigest(
   db: D1Database,
@@ -324,6 +357,11 @@ export async function dailyDigest(
     "Agent Commons: daily summary",
     section(`Activity since ${day} (UTC)`, activity, false),
     section("Discovery (includes bots)", signals, false),
+    section(
+      "MCP activity (includes bots, excludes marked tests)",
+      activationLines(discovery?.mcp.activation ?? null),
+      false,
+    ),
     section("Waiting for you", waiting, false),
   ];
   if (report) {
