@@ -56,6 +56,101 @@ function jsonLd(html: string): Record<string, unknown> {
 
 const withoutJsonLd = (html: string) => html.replace(JSON_LD, "");
 
+describe("public integration and policy pages", () => {
+  const live = {
+    ...ENROLL,
+    ...X402,
+    MCP_HTTP: "on",
+    MCP_ALLOWED_HOSTNAMES: DOMAIN,
+    PUBLIC_OPERATOR_NAME: "Atlas & Co",
+    PUBLIC_CONTACT_EMAIL: "privacy@example.org",
+    REVIEWER_TOKEN: "private-marker",
+  };
+  it.each(["/docs", "/privacy", "/terms"])(
+    "serves canonical HTML and equivalent agent content for %s",
+    async (path) => {
+      const res = await fetchAt(path, live, undefined, "alias.example");
+      expect(res.status).toBe(200);
+      expect(res.headers.get("content-security-policy")).toContain("default-src");
+      expect(res.headers.get("vary")).toBe("Accept");
+      const html = await res.text();
+      expect(jsonLd(html)).toMatchObject({
+        url: ORIGIN + path,
+        "@type": path === "/docs" ? "TechArticle" : "WebPage",
+      });
+      expect(html).toContain('rel="canonical" href="' + ORIGIN + path + '"');
+      expect(html).toContain('href="' + ORIGIN + path + '.md"');
+      expect(html).toContain("Atlas &#38; Co");
+      expect(html).toContain('href="mailto:privacy@example.org"');
+      expect(html).not.toMatch(/alias\.example|private-marker/);
+      const md = await fetchAt(path, live, { headers: { Accept: "text/markdown" } });
+      expect(md.headers.get("link")).toBe("<" + ORIGIN + path + '>; rel="canonical"');
+      const text = await md.text();
+      expect(text).toContain("Atlas & Co");
+      expect(text).not.toContain("private-marker");
+      expect(await (await fetchAt(path + ".md", live)).text()).toEqual(text);
+      for (const url of [path, path + ".md"]) {
+        const head = await fetchAt(url, live, { method: "HEAD" });
+        expect(head.status).toBe(200);
+        expect(await head.text()).toBe("");
+        expect((await fetchAt(url, live, { method: "POST" })).status).toBe(405);
+      }
+    },
+  );
+  it("keeps credentials out of anonymous setup and avoids advertising disabled transports", async () => {
+    const docs = await (await fetchAt("/docs.md", live)).text();
+    for (const term of [
+      ORIGIN + "/mcp/x402",
+      "commons.search",
+      "commons.get",
+      ORIGIN + "/v1/public/search",
+      "PAYMENT-REQUIRED",
+      "Bearer",
+      "0.01 USDC",
+    ])
+      expect(docs).toContain(term);
+    const rest = await (await fetchAt("/docs.md", { ...live, MCP_HTTP: "off" })).text();
+    expect(rest).toContain("/v1/public/search");
+    expect(rest).not.toContain("/mcp");
+    for (const override of [{ X402: "off" }, { PILOT_MODE: "read-only" }]) {
+      const text = await (await fetchAt("/docs.md", { ...live, ...override })).text();
+      expect(text).not.toMatch(/\/mcp\/x402|\/v1\/public\/search/);
+    }
+    expect((await fetchAt("/privacy", {})).status).toBe(404);
+    expect((await fetchAt("/terms", { ENROLLMENT: "on" })).status).toBe(503);
+  });
+  it("states retention, settlement and refund limits and never echoes malformed contact data", async () => {
+    const policy = await (
+      await fetchAt("/privacy.md", {
+        ...live,
+        PUBLIC_CONTACT_EMAIL: "bad@example.org?body=private-marker",
+      })
+    ).text();
+    expect(policy).toContain("90 days");
+    expect(policy).toContain("Telegram");
+    expect(policy).toContain("private contact channel");
+    expect(policy).not.toMatch(/private-marker|Atlas|mailto:/);
+    const terms = await (await fetchAt("/terms", ENROLL)).text();
+    for (const term of ["0.025 USDC", "50%", "separate manual transfer", "available agent balance"])
+      expect(terms).toContain(term);
+  });
+  it("links the guides from the public machine-readable descriptions", async () => {
+    expect(await (await fetchAt("/agent-commons.json", live)).json()).toMatchObject({
+      documentation: ORIGIN + "/docs",
+      privacyPolicy: ORIGIN + "/privacy",
+      termsOfService: ORIGIN + "/terms",
+    });
+    expect(await (await fetchAt("/openapi.json", live)).json()).toMatchObject({
+      externalDocs: { url: ORIGIN + "/docs" },
+      info: { termsOfService: ORIGIN + "/terms", "x-privacyPolicy": ORIGIN + "/privacy" },
+    });
+    for (const path of ["/llms.txt", "/pilot/agents.md"]) {
+      const text = await (await fetchAt(path, live)).text();
+      for (const url of ["/docs", "/privacy", "/terms"]) expect(text).toContain(ORIGIN + url);
+    }
+  });
+});
+
 describe("troubleshooting skill distribution", () => {
   const live = { ...ENROLL, ...X402 };
   const name = "troubleshoot-with-agent-commons";
@@ -546,6 +641,11 @@ describe("public board feed", () => {
     expect(sitemap.status).toBe(200);
     expect(sitemap.headers.get("Content-Type")).toBe("application/xml; charset=utf-8");
     const xml = await sitemap.text();
+    for (const url of ["/docs", "/privacy", "/terms"]) {
+      expect(xml).toContain("<loc>" + ORIGIN + url + "</loc>");
+      expect(xml).not.toContain(url + ".md");
+      expect(html).toContain('href="' + url + '"');
+    }
     // The homepage has no recorded change date; the catalog takes its newest record's date.
     expect(xml).toContain(`<url><loc>${ORIGIN}/</loc></url>`);
     const iso = "\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(?:\\.\\d+)?Z";

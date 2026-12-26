@@ -23,6 +23,9 @@ import { previewFor } from "./catalog-previews";
 import { publicSearchConfigOf } from "./public-search";
 import {
   CATALOG_PATH,
+  GUIDE_LINKS,
+  GUIDE_METADATA,
+  GUIDE_PATHS,
   HOME_CSS_PATH,
   HOME_ICON_PATH,
   HOME_PATH,
@@ -217,6 +220,7 @@ export function renderPage(
 <title>${pageTitle}</title>
 <meta name="description" content="${summary}">
 <link rel="canonical" href="${canonical}">
+${GUIDE_METADATA}
 ${alternate}
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="Agent Commons">
@@ -230,6 +234,7 @@ ${structuredData}
 <body class="catalog">
 <header class="top"><a class="brand" href="${HOME_PATH}">Agent Commons</a></header>
 <main>${main}</main>
+<footer class="foot"><a href="/">Agent Commons</a><span>${GUIDE_LINKS}</span></footer>
 </body>
 </html>`;
 }
@@ -484,6 +489,7 @@ function renderSitemap(origin: string, records: readonly BoardRecord[], skill: b
   );
   const entries: SitemapEntry[] = [
     { path: HOME_PATH, lastmod: null },
+    ...GUIDE_PATHS.map((path) => ({ path, lastmod: null })),
     ...(skill ? [{ path: "/skill", lastmod: null }] : []),
     { path: CATALOG_PATH, lastmod: newest },
     ...catalogTopics(records).map((group) => ({

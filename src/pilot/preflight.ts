@@ -5,6 +5,7 @@
  * configuration value, so a mistakenly pasted secret is reported by path only. It reuses the
  * Worker's own parsers so a configuration that passes here is one the Worker accepts.
  */
+import { publicContact } from "../home/public-contact";
 import { indexHash, alalanetLine } from "../onboarding/sellers";
 import { testWallets } from "../registry/demand";
 import { isAcceptableReviewerToken } from "../review/routes";
@@ -58,6 +59,8 @@ const ALLOWED_VARS = new Set([
   "REVIEW_INTERFACE",
   "REVIEWER_ID",
   "INTERNAL_TEST_WALLETS",
+  "PUBLIC_OPERATOR_NAME",
+  "PUBLIC_CONTACT_EMAIL",
   "INDEX402_PUBLIC_PROOF",
   "ALALANET_PUBLIC_PROOF",
   "PAYCHECK_DECLARATION",
@@ -258,6 +261,13 @@ function checkSettings(vars: Record<string, unknown>, phase: PilotPhase, errors:
   for (const key of Object.keys(vars)) {
     if (!ALLOWED_VARS.has(key)) errors.push(`vars.${key}: unknown setting`);
   }
+  if (
+    (vars.PUBLIC_OPERATOR_NAME !== undefined || vars.PUBLIC_CONTACT_EMAIL !== undefined) &&
+    !publicContact(vars)
+  )
+    errors.push(
+      "vars.PUBLIC_OPERATOR_NAME and vars.PUBLIC_CONTACT_EMAIL: supply both a public name and a valid public email",
+    );
   if (vars.INDEX402_PUBLIC_PROOF !== undefined && !indexHash(vars.INDEX402_PUBLIC_PROOF))
     errors.push("vars.INDEX402_PUBLIC_PROOF: expected the labelled public hash from seller setup");
   if (vars.ALALANET_PUBLIC_PROOF !== undefined && !alalanetLine(vars.ALALANET_PUBLIC_PROOF))

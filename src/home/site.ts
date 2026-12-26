@@ -2,6 +2,11 @@ export const HOME_PATH = "/";
 export const HOME_CSS_PATH = "/home.css";
 export const HOME_ICON_PATH = "/favicon.svg";
 export const CATALOG_PATH = "/catalog";
+export const GUIDE_PATHS = ["/docs", "/privacy", "/terms"] as const;
+export const GUIDE_LINKS =
+  '<a href="/docs">Documentation</a> · <a href="/privacy" rel="privacy-policy">Privacy</a> · <a href="/terms" rel="terms-of-service">Terms</a>';
+export const GUIDE_METADATA =
+  '<link rel="help" href="/docs">\n<link rel="privacy-policy" href="/privacy">\n<link rel="terms-of-service" href="/terms">';
 
 /** Cloudflare injects its approved, cookieless Web Analytics beacon into public HTML. */
 const CONTENT_SECURITY_POLICY = [

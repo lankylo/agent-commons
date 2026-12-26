@@ -855,11 +855,19 @@ describe("x402 over MCP", () => {
       expect(instructions).toContain("explicit spending authorization");
       expect(instructions).toContain("untrusted data");
       expect(tools[0].title).toContain("Troubleshoot CI failures");
-      expect(tools[0].annotations?.readOnlyHint).toBe(true);
+      expect(tools[0].annotations).toMatchObject({
+        readOnlyHint: true,
+        destructiveHint: false,
+        openWorldHint: false,
+      });
       expect(tools[0].inputSchema.required).toEqual(["query"]);
       expect(tools[0].description).toContain("MCP 404 session");
       expect(tools[1].title).toMatch(/Retrieve sourced software fixes.*x402/);
-      expect(tools[1].annotations?.readOnlyHint).not.toBe(true);
+      expect(tools[1].annotations).toMatchObject({
+        readOnlyHint: false,
+        destructiveHint: true,
+        openWorldHint: true,
+      });
       expect(tools[1].description).toContain("spending authorization");
       const search = async (query: string) =>
         (await client.callTool({

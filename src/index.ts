@@ -86,6 +86,8 @@ import { handleSkill } from "./home/skill";
 import { publicPreflight, publicResponse } from "./home/public-cors";
 import { handleCatalog } from "./home/catalog";
 import { handleHome } from "./home/page";
+import type { PublicContactEnv } from "./home/public-contact";
+import { handleGuide } from "./home/guides";
 import { handleRobots } from "./home/robots";
 import { handlePublicSearch, PUBLIC_SEARCH_PATH, publicSearchConfigOf } from "./home/public-search";
 import { handleOnboarding, withOnboardingHint } from "./onboarding/document";
@@ -106,7 +108,8 @@ interface McpPrecharge {
   used: boolean;
 }
 
-interface WorkerEnv extends ReviewEnv, EnrollmentEnv, McpHttpEnv, X402Env, SellerEnv {
+interface WorkerEnv
+  extends PublicContactEnv, ReviewEnv, EnrollmentEnv, McpHttpEnv, X402Env, SellerEnv {
   readonly [MCP_PRECHARGE]?: McpPrecharge;
   readonly DB?: D1Database;
   readonly CONTENT_BUCKET?: R2Bucket;
@@ -1976,6 +1979,8 @@ const router = {
     if (discovery) return discovery;
     const home = handleHome(request, workerEnv, resolvePilotMode(workerEnv.PILOT_MODE) === "off");
     if (home) return home;
+    const guide = handleGuide(request, workerEnv);
+    if (guide) return guide;
     const skill = await handleSkill(request, workerEnv);
     if (skill) return skill;
     const catalog = await handleCatalog(request, workerEnv);

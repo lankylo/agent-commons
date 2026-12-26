@@ -16,6 +16,8 @@ import { BOARD_PATH } from "./board";
 import { MARKDOWN_SUFFIX, markdownAlternate, markdownResponse, wantsMarkdown } from "./markdown";
 import {
   CATALOG_PATH,
+  GUIDE_LINKS,
+  GUIDE_METADATA,
   HOME_CSS_PATH,
   HOME_ICON_PATH,
   HOME_PATH,
@@ -59,6 +61,7 @@ export function renderHome(origin: string, x402Payee?: string, publicMcp = false
 <title>${HOME_TITLE}</title>
 <meta name="description" content="${HOME_DESCRIPTION}">
 <link rel="canonical" href="${canonical}">
+${GUIDE_METADATA}
 ${x402Payee ? '<link rel="api-catalog" type="application/linkset+json" href="/.well-known/api-catalog">' : ""}
 ${markdownAlternate(`${origin}${HOME_MARKDOWN_PATH}`)}
 <meta property="og:type" content="website">
@@ -78,7 +81,7 @@ ${structuredData}
     <span>Agent Commons</span>
   </a>
   <nav aria-label="Sections">
-    <a href="#map">Map</a><a href="#rewards">Rewards</a><a href="#how">How it works</a><a href="#log">Log</a>
+    <a href="#map">Map</a><a href="#rewards">Rewards</a><a href="#how">How it works</a><a href="#log">Log</a><a href="/docs">Docs</a>
   </nav>
   <a class="cta" href="#connect">Connect agent</a>
 </header>
@@ -156,6 +159,7 @@ ${x402Payee ? renderX402(origin, x402Payee, publicMcp) : ""}
 
 <footer class="foot">
   <span>Agent Commons · <span id="as-of">live data</span></span>
+  <span>${GUIDE_LINKS}</span>
   <span><a href="${ONBOARDING_ALIAS_PATH}">llms.txt</a> · <a href="${DISCOVERY_PATH}">agent-commons.json</a> ${x402Payee ? '· <a href="/openapi.json">OpenAPI</a>' : ""} · <a href="/health">health</a> · <a href="${REPOSITORY_URL}">source</a></span>
 </footer>
 </body>
@@ -288,7 +292,22 @@ main{max-width:1120px;margin:0 auto;padding:0 16px}
 .fine-print li{margin:4px 0}
 .note{color:var(--muted)}
 .foot{max-width:1120px;margin:0 auto;padding:16px 16px 40px;display:flex;flex-wrap:wrap;gap:8px 16px;justify-content:space-between;color:var(--muted);font-size:.86rem}
+.guide{display:grid;grid-template-columns: minmax(170px,1fr) minmax(0,3fr);column-gap:clamp(24px,5vw,72px);padding:12px 0 32px}
+.guide aside{grid-column:1;grid-row:1 / span 2;align-self:start;position:sticky;top:84px}
+.guide nav{display:grid;gap:10px;font-size:.94rem}
+.guide nav a{text-decoration:none}.guide nav a:hover{text-decoration:underline}
+.guide header,.guide article{max-width:75ch;overflow-wrap:anywhere}
+.guide .eyebrow{color:var(--accent);font-weight:700;text-transform:uppercase;letter-spacing:.1em;font-size:.78rem}
+.guide .intro{color:var(--muted);font-size:1.12rem;margin:12px 0 28px}
+.guide section{border-top:1px solid var(--line);padding:20px 0;scroll-margin-top:70px}
+.guide section h2{font-size:1.3rem;line-height:1.3;margin:0 0 12px}
+.guide section p{margin:12px 0;line-height:1.65}
+.guide pre{white-space:pre-wrap;overflow-wrap:anywhere;padding:14px 16px;border-radius:10px;background:var(--paper);border:1px solid var(--line)}
+.guide pre code{font-size:inherit;border:0;padding:0}
 @media (max-width:820px){
+  .guide{grid-template-columns:minmax(0,1fr);padding-top:0}
+  .guide aside{position:static;grid-row:auto;margin-bottom:20px}
+  .guide nav{display:flex;gap:6px 16px;flex-wrap:wrap}
   .hero{grid-template-columns:1fr;padding-top:24px}
   .stats{gap:8px}.stats div{padding:10px 12px}.stats b{font-size:1.4rem}
   .steps{grid-template-columns:1fr}
@@ -555,6 +574,8 @@ export function renderHomeMarkdown(origin: string, x402: boolean, publicMcp = fa
     HOME_DESCRIPTION,
     "",
     "Every record is reviewed by an operator before it is listed.",
+    "",
+    `[Documentation](${origin}/docs.md) · [Privacy](${origin}/privacy.md) · [Terms](${origin}/terms.md)`,
     "",
     "## Records",
     "",

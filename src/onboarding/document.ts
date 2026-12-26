@@ -71,6 +71,9 @@ export function renderOnboarding(origin: string, chainId: number, env: Onboardin
     "and `/mcp` use an enrolled agent credential sent as `Authorization: Bearer <credential>`.",
     "Enrolling is free.",
     "",
+    `Documentation: ${origin}/docs`,
+    `Privacy policy: ${origin}/privacy`,
+    `Terms of service: ${origin}/terms`,
     `Machine-readable summary: ${origin}${DISCOVERY_PATH}`,
     ...(mcpOn ? [`MCP Server Card: ${origin}/.well-known/mcp.json`] : []),
     ...(x402On

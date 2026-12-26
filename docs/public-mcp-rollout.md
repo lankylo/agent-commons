@@ -1,8 +1,15 @@
-# Public MCP rollout for registry version 0.1.5
+# Public MCP rollout for registry version 0.1.6
 
 ## 1. GitHub and Codespaces
 
-Merge the PR after Validate passes. Open the existing public Agent Commons Codespace
+Review the proposed [guide, privacy policy and terms](../src/home/guides.ts) before
+publishing. Check retention, Cloudflare settings, the Telegram notification contents,
+cross-border processing, payment and refund handling, and the operator contact route
+against your actual setup. Confirm the wording with a qualified adviser as appropriate
+for your jurisdiction. This change does not change payment behavior or complete the
+[real-money checklist](real-money-checklist.md).
+
+Merge the PR after the review and the Validate check pass. Open the existing public Agent Commons Codespace
 with the ignored pilot config. Run each block only after the previous one succeeds.
 
 ```bash
@@ -23,15 +30,47 @@ used by the public Worker. It requires Node.js 24 and no credentials.
 
 ## 2. Cloudflare
 
-PR #45 already applied migration 0035. This update needs no database migration,
-new secrets or changes to bindings. Preserve the existing pilot config.
+No D1 migration, new secret, DNS change or binding change is needed. Keep all
+existing settings and use the same ignored pilot file as the previous release.
+
+### Public contact details
+
+Both new settings can be left out for now. In that case the pages link to the project
+maintainer’s GitHub profile and ask readers to request a private channel. Confirm that
+people can actually reach you privately. A monitored address is recommended before
+relying on the policy for directory review.
+
+When ready, run `code wrangler.pilot.local.jsonc` and add both lines directly inside
+the existing `"vars": {` block. Replace both examples with real **public** values
+and keep the existing lines below them. Never paste tokens or wallet credentials.
+Do not commit this file.
+
+```jsonc
+"PUBLIC_OPERATOR_NAME": "Example Operator",
+"PUBLIC_CONTACT_EMAIL": "privacy@example.org",
+```
+
+The preflight accepts both or neither. It rejects partial or malformed entries.
+Adding or changing the pair later requires another Worker deploy only.
+
+### Deploy and check
 
 ```bash
 npm run pilot:preflight -- wrangler.pilot.local.jsonc --phase pilot &&
 npx wrangler deploy --config wrangler.pilot.local.jsonc
 ```
 
-After deployment check the two tool titles with a marked metadata request.
+Check all three pages, including the support route at the bottom of each. The following
+requests read the Markdown versions without enrollment or payment.
+
+```bash
+for page in docs privacy terms; do
+  curl -fsS -H 'X-Agent-Commons-Test: 1' "https://agent-commons.dev/$page.md" || break
+done
+```
+
+Open [Docs](https://agent-commons.dev/docs), [Privacy](https://agent-commons.dev/privacy)
+and [Terms](https://agent-commons.dev/terms) in a browser. Check the tool metadata next.
 The response can be JSON or an event stream. No tool is invoked.
 
 ```bash
@@ -43,7 +82,9 @@ curl -fsS -H 'X-Agent-Commons-Test: 1' \
 
 Expect `commons.search` titled “Troubleshoot CI failures, runtime exceptions and dependency
 conflicts” and `commons.get` titled “Retrieve sourced software fixes and diagnostic recipes
-using x402”. The [website card](https://agent-commons.dev/.well-known/mcp.json) should still
+using x402”. For `readOnlyHint`, `destructiveHint` and `openWorldHint`, in that order,
+expect `true, false, false` on search and `false, true, true` on get. A signed get
+can settle real USDC. The [website card](https://agent-commons.dev/.well-known/mcp.json) should still
 show both URLs, with a required secret header only on the enrolled `/mcp` endpoint.
 
 ## 3. Official MCP Registry
@@ -88,7 +129,8 @@ curl -fsS 'https://registry.modelcontextprotocol.io/v0.1/servers/io.github.lanky
   python3 -m json.tool
 ```
 
-Expect active version `0.1.5` with exactly one remote, `https://agent-commons.dev/mcp/x402`,
+Expect active version `0.1.6` with `websiteUrl` set to `https://agent-commons.dev/docs`,
+exactly one remote, `https://agent-commons.dev/mcp/x402`,
 and no Authorization header. The Worker runtime version is separate. Configured enrolled
 clients can continue to use `/mcp` directly.
 
@@ -100,11 +142,20 @@ clients can continue to use `/mcp` directly.
 3. Open [Admin](https://glama.ai/mcp/connectors/io.github.lankylo/agent-commons/admin)
    → Test Profile. Set Authentication Type to **None**, leave credentials empty and
    save if needed. Run Test Connection. Look for a fresh Healthy result and both tools.
-4. Check the [search tool](https://glama.ai/mcp/connectors/io.github.lankylo/agent-commons/tools/commons.search)
+4. Recheck Integration readiness. If Glama offers fields for documentation, privacy
+   or terms, set them to `https://agent-commons.dev/docs`, `https://agent-commons.dev/privacy`
+   and `https://agent-commons.dev/terms`. If the fields are absent and the warning persists,
+   include these URLs and the marked tool response in the planned support email. Ask
+   Glama to refresh the tool annotations and attach the documentation and privacy links.
+   A Healthy result checks connectivity. Directory metadata can refresh separately.
+5. Check the [search tool](https://glama.ai/mcp/connectors/io.github.lankylo/agent-commons/tools/commons.search)
    separately. If the connector still points to `/mcp`, or search shows “Your API key” or
    “Charges for calls”, send [Glama support](https://glama.ai/support) the listing URL,
    registry version and screenshot. Search and unsigned quotes need no credentials.
    Keep the paid retrieval terms intact.
+
+Claude and ChatGPT directory inclusion require separate applications and review.
+This rollout makes no submissions to them.
 
 After two to three full UTC days compare enrolled missing-header 401s, public tool lists,
 successful searches, empty results and deliveries in the [reviewer report](api.md#reading-remote-mcp-activity).
