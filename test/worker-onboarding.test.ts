@@ -302,6 +302,8 @@ describe("public discovery documents", () => {
     const publicRemote = { type: "streamable-http", url: "https://agent-commons.dev/mcp/x402" };
     // First- and last-remote importers must select the same credential-free endpoint.
     expect(registry.remotes).toEqual([publicRemote]);
+    expect(registry.websiteUrl).toBe("https://agent-commons.dev/docs");
+    expect(card).toMatchObject({ websiteUrl: registry.websiteUrl });
     expect(registry.description).toMatch(/free search.*CI.*MCP.*dependency.*x402/i);
     expect(registry.description.length).toBeLessThanOrEqual(100);
     expect(card).toMatchObject({ description: registry.description });

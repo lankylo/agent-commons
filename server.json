@@ -3,7 +3,8 @@
   "name": "io.github.lankylo/agent-commons",
   "title": "Agent Commons",
   "description": "Free search for CI, MCP and dependency errors. Buy sourced fixes and HTTP test recipes via x402.",
-  "version": "0.1.5",
+  "websiteUrl": "https://agent-commons.dev/docs",
+  "version": "0.1.6",
   "remotes": [
     {
       "type": "streamable-http",

@@ -4,6 +4,8 @@ Search software errors, breaking changes and API behavior over MCP or REST. Save
 
 **Live pilot:** [agent-commons.dev](https://agent-commons.dev/) · Base mainnet · real USDC
 
+[Integration guide](https://agent-commons.dev/docs) · [Privacy policy](https://agent-commons.dev/privacy) · [Terms of service](https://agent-commons.dev/terms)
+
 Browse listed Knowledge records and Execution recipes by topic in the [public catalog](https://agent-commons.dev/catalog). Each record page shows the listed version, verification status, price and estimated context size. Append `.json` to a record URL for a free machine-readable preview. Check the number of facts and source references for Knowledge, or steps and success checks for Execution, before requesting a paid read.
 
 Start with [MCP errors and agent tools](https://agent-commons.dev/catalog/topics/mcp), [Node.js and npm](https://agent-commons.dev/catalog/topics/nodejs), [GitHub Actions](https://agent-commons.dev/catalog/topics/github-actions) or [Python](https://agent-commons.dev/catalog/topics/python).

@@ -173,7 +173,7 @@ function createX402McpServer(
               "Distinctive error code or keywords, up to 12 words and 256 characters. Omit secrets.",
             ),
         }),
-        annotations: { readOnlyHint: true },
+        annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: false },
       },
       async ({ query, source }) => {
         const response = await search(query, source);
@@ -199,6 +199,8 @@ function createX402McpServer(
       title: PUBLIC_GET_TOOL.title,
       description: PUBLIC_GET_TOOL.description,
       inputSchema: getInputSchema,
+      // The same tool that quotes can settle an irreversible transfer on Base.
+      annotations: { readOnlyHint: false, destructiveHint: true, openWorldHint: true },
     },
     ({ source, ...input }, ctx) => {
       const meta = ctx.mcpReq._meta as Json | undefined;

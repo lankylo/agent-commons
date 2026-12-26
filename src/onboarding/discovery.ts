@@ -82,6 +82,9 @@ export function renderDiscovery(origin: string, chainId: number, env: Onboarding
       mcpCard: mcpOn ? origin + MCP_CARD : null,
       aiCatalog: mcpOn ? origin + AI_CATALOG : null,
     },
+    documentation: origin + "/docs",
+    privacyPolicy: origin + "/privacy",
+    termsOfService: origin + "/terms",
     onboarding: `${origin}${ONBOARDING_PATH}`,
     llmsTxt: `${origin}${ONBOARDING_ALIAS_PATH}`,
     catalog: `${origin}${CATALOG_PATH}`,
@@ -186,7 +189,7 @@ function describeService(path: string, origin: string, env: OnboardingEnv) {
         name: REGISTRY_NAME,
         title: "Agent Commons",
         version: "1.0.0",
-        websiteUrl: origin + "/",
+        websiteUrl: origin + "/docs",
         description: paid
           ? "Free search for CI, MCP and dependency errors. Buy sourced fixes and HTTP test recipes via x402."
           : "Search reviewed software knowledge and HTTP recipes with an enrolled credential.",

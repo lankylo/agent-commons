@@ -690,6 +690,7 @@ Live payments are on (owner decision; see the Decision Log, 2026-11-20). The leg
 
 | Date | Decision | Reason |
 |---|---|---|
+| 2026-12-26 | Publish the integration guide, privacy policy and terms in HTML and Markdown. Link the guide from registry 0.1.6. Declare public search read-only and retrieval potentially destructive. | Directories can surface setup and policies. A signed retrieval can settle real USDC, so clients need accurate hints even when quotes are free. |
 | 2026-12-26 | Publish only the public MCP remote in registry 0.1.5. Keep both URLs on the website, add task-specific tool titles and describe when to search. | Importers disagree about which remote to select. A single URL removes that ambiguity. Use the offline benchmark for wording comparisons and live counters to assess adoption. |
 | 2026-12-26 | List anonymous MCP search first in the registry. Offer a separate public connection on enrolled 401s and count header presence only. | Help first-URL clients reach search, preserve credential boundaries and distinguish missing headers from rejected ones without guessing about historical data. |
 | 2026-12-26 | Count remote MCP handshake requests, ready notifications, tool discovery, attempts and outcomes per endpoint and UTC day. Keep unsigned quotes separate from failed payments and full reads. | Diagnose where activity stops without recording identities, arguments, raw errors or session histories. Keep accounting independent of optional analytics. |
@@ -867,7 +868,9 @@ Do not expand scope solely to solve speculative future problems.
 - [x] Verify anonymous-first registry order, enrolled 401 guidance and aggregate authentication counts locally.
 - [x] Apply migration 0035, deploy the Worker and publish registry 0.1.4. Confirm the public tools and enrolled 401 counts.
 - [x] Validate the public-only registry manifest, public tool metadata, payment boundaries and [local benchmark](docs/public-mcp-rollout.md#offline-tool-discovery-benchmark).
-- [ ] Follow the [public MCP rollout](docs/public-mcp-rollout.md) for Worker deployment, registry 0.1.5 and Glama verification. Review the scheduled digest and compare usage after directory refresh.
+- [x] Roll out the single public MCP endpoint from #46 and confirm Glama connectivity.
+- [x] Verify public MCP annotations, guide and policy pages, public contact settings and discovery links locally.
+- [ ] Review the policy wording and contact route. Follow the [public MCP rollout](docs/public-mcp-rollout.md) to deploy the Worker, publish registry 0.1.6 and verify Glama metadata. Compare usage after the directory refresh.
 - [ ] Check the catalog after the next eligible settlement and separate evaluations from independent purchases in the [demand report](docs/api.md#reading-demand).
 - [x] Trial local CodeGraph on the public repository. Verify index scope, compare caller locations, test local MCP and run the full repository checks.
 
@@ -939,7 +942,7 @@ After every completed development task:
 
 ### Session Handoff Summary
 
-**Public MCP discovery (awaiting rollout).** PR #45 and registry 0.1.4 are live. Glama selected the protected URL after the registry changed remote order. The [rollout guide](docs/public-mcp-rollout.md) covers the Worker update, separate registry publication and Glama recheck. No new migration. The public tool titles improved top-five matches from 11 to 15 of 21 in the local synthetic benchmark. Check [remote MCP activity](docs/api.md#reading-remote-mcp-activity) for actual search and retrieval outcomes.
+**Public MCP integration readiness (awaiting review and rollout).** Glama reported Healthy after #46. Both tools already have titles. The new hints distinguish a catalog lookup from a potentially irreversible paid retrieval. Review the proposed policy pages and contact method before deploying. The [rollout guide](docs/public-mcp-rollout.md) covers the optional public settings and registry 0.1.6. No migration is needed. Glama may need to attach the policy links separately. Check [remote MCP activity](docs/api.md#reading-remote-mcp-activity) after refresh.
 
 **Public quotes (PR #43, deployed).** The median for three explicit quotes from the same checker fell from 1,578 ms to 441 ms. The operator measured 165 ms from a separate Codespace. Public browser headers and seller declarations passed the live checks.
 

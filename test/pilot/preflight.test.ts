@@ -67,6 +67,24 @@ const OPEN = {
 };
 
 describe("pilot preflight", () => {
+  it("validates public operator and contact settings together without echoing their values", () => {
+    const contact = {
+      PUBLIC_OPERATOR_NAME: "Atlas & Co",
+      PUBLIC_CONTACT_EMAIL: "privacy@example.org",
+    };
+    const check = (vars: Record<string, string>) =>
+      run(config({ vars: { ...OPEN, ...vars } }), "pilot").errors;
+    expect(check(contact)).toEqual([]);
+    for (const vars of [
+      { PUBLIC_OPERATOR_NAME: "Atlas" },
+      { ...contact, PUBLIC_OPERATOR_NAME: "<Atlas>" },
+      { ...contact, PUBLIC_CONTACT_EMAIL: "privacy@example.org?subject=x" },
+    ]) {
+      const message = check(vars).join(" ");
+      expect(message).toContain("PUBLIC_CONTACT_EMAIL");
+      expect(message).not.toMatch(/Atlas|privacy@/);
+    }
+  });
   it("accepts public seller proofs but rejects bare credentials and invalid declarations", () => {
     const hash = "a".repeat(64);
     expect(

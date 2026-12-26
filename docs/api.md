@@ -843,12 +843,25 @@ npx wrangler d1 migrations apply DB --remote --config wrangler.pilot.local.jsonc
 npx wrangler deploy --config wrangler.pilot.local.jsonc
 ```
 
+### Public guides and policies
+
+With enrollment enabled, GET and HEAD requests to `/docs`, `/privacy` and `/terms`
+serve HTML by default. Request `Accept: text/markdown` or append `.md` for agent
+clients. The HTML URL is canonical. These routes require no credential or wallet.
+`/agent-commons.json` provides the absolute `documentation`, `privacyPolicy` and
+`termsOfService` links. The public OpenAPI document uses `externalDocs.url`,
+`info.x-privacyPolicy` and `info.termsOfService` respectively.
+
 ### MCP Registry listing
 
 The official registry manifest `server.json` lists only the credential-free `/mcp/x402`
 remote so importers that choose the first or last entry agree. Search and unsigned quotes
 are free. A new paid read still requires x402. The website's `/.well-known/mcp.json` card
 also advertises `/mcp` for enrolled agents with a secret Authorization header.
+Both listings use the integration guide as the website URL. The public search
+tool is read-only and limited to the catalog. The public get tool declares potential
+destructive and external effects because it can settle a signed payment on Base.
+These annotations describe risk and never authorize spending.
 Existing clients keep their configured URLs. Never copy credentials to the public remote.
 
 The owner publishes `io.github.lankylo/agent-commons` separately from the Worker deployment.
