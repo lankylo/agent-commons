@@ -283,7 +283,7 @@ describe("public discovery documents", () => {
     ).toBe("*");
     expect((await post(path, live)).status).toBe(404);
   });
-  it("keeps first-remote clients anonymous in the registry and the live server card", async () => {
+  it("publishes only anonymous MCP in the registry and keeps enrollment on the site card", async () => {
     const registry = JSON.parse(readFileSync("server.json", "utf8"));
     const host = "agent-commons.dev";
     const card = await (
@@ -299,23 +299,27 @@ describe("public discovery documents", () => {
         host,
       )
     ).json();
-    for (const doc of [registry, card]) {
-      expect(doc.remotes).toEqual([
-        { type: "streamable-http", url: "https://agent-commons.dev/mcp/x402" },
-        {
-          type: "streamable-http",
-          url: "https://agent-commons.dev/mcp",
-          headers: [
-            {
-              name: "Authorization",
-              isRequired: true,
-              isSecret: true,
-              description: expect.any(String),
-            },
-          ],
-        },
-      ]);
-    }
+    const publicRemote = { type: "streamable-http", url: "https://agent-commons.dev/mcp/x402" };
+    // First- and last-remote importers must select the same credential-free endpoint.
+    expect(registry.remotes).toEqual([publicRemote]);
+    expect(registry.description).toMatch(/free search.*CI.*MCP.*dependency.*x402/i);
+    expect(registry.description.length).toBeLessThanOrEqual(100);
+    expect(card).toMatchObject({ description: registry.description });
+    expect((card as { remotes: unknown }).remotes).toEqual([
+      publicRemote,
+      {
+        type: "streamable-http",
+        url: "https://agent-commons.dev/mcp",
+        headers: [
+          {
+            name: "Authorization",
+            isRequired: true,
+            isSecret: true,
+            description: expect.any(String),
+          },
+        ],
+      },
+    ]);
   });
 
   it("points enrolled clients to a separate anonymous connection on the canonical host", async () => {

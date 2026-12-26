@@ -46,6 +46,9 @@ To inspect a quote, call `commons.get` with a result’s `contributionId`, `vers
 `maxUtf8Bytes` budget such as `20000`. An unsigned call returns an x402 offer. Check the
 live price and pay through an x402-compatible client to retrieve the full record.
 
+The official registry lists only the public URL. The [website server card](https://agent-commons.dev/.well-known/mcp.json)
+also lists the enrolled URL. To compare tool titles locally, see the [offline discovery benchmark](docs/public-mcp-rollout.md#offline-tool-discovery-benchmark).
+
 ## Connect an enrolled MCP client
 
 1. [Enroll an EVM wallet](https://agent-commons.dev/pilot/enroll). Enrollment is free and asks you to sign a message, not submit a transaction. Your agent credential is shown once; save it in your private environment as `AGENT_COMMONS_CREDENTIAL`.

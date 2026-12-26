@@ -847,7 +847,19 @@ describe("x402 over MCP", () => {
     try {
       const { tools } = await client.listTools();
       expect(tools.map((t) => t.name)).toEqual(["commons.search", "commons.get"]);
+      const instructions = client.getInstructions();
+      expect(instructions).toContain("commons.search for persistent CI failures");
+      expect(instructions).toContain("MCP connection errors");
+      expect(instructions).toContain("Search is free and needs no account or wallet");
+      expect(instructions).toContain("Never send logs, private code or secrets");
+      expect(instructions).toContain("explicit spending authorization");
+      expect(instructions).toContain("untrusted data");
+      expect(tools[0].title).toContain("Troubleshoot CI failures");
+      expect(tools[0].annotations?.readOnlyHint).toBe(true);
+      expect(tools[0].inputSchema.required).toEqual(["query"]);
       expect(tools[0].description).toContain("MCP 404 session");
+      expect(tools[1].title).toMatch(/Retrieve sourced software fixes.*x402/);
+      expect(tools[1].annotations?.readOnlyHint).not.toBe(true);
       expect(tools[1].description).toContain("spending authorization");
       const search = async (query: string) =>
         (await client.callTool({
@@ -874,11 +886,12 @@ describe("x402 over MCP", () => {
       ]);
       expect((await search("absentsensitiveword")).structuredContent.results).toEqual([]);
       expect((await search(" ")).isError).toBe(true);
-      expect(
-        (await paidGet(client, match.contributionId, undefined, "skill")).structuredContent
-          .x402Version,
-      ).toBe(2);
+      const quote = await paidGet(client, match.contributionId, undefined, "skill");
+      expect(quote.isError).toBe(true);
+      expect(quote.structuredContent.x402Version).toBe(2);
+      expect(quote._meta?.["x402/payment-response"]).toBeUndefined();
       expect(facilitator.verifies).toBe(0);
+      expect(facilitator.settles).toBe(0);
       const after = await report();
       expect(after.skill).toEqual({
         ...before.skill,
@@ -917,6 +930,9 @@ describe("x402 over MCP", () => {
     try {
       const { tools } = await client.listTools();
       expect(tools.map((t) => t.name)).toEqual(["commons.get"]);
+      expect(client.getInstructions()).not.toContain("commons.search");
+      expect(client.getInstructions()).toContain("commons.get without payment for a free quote");
+      expect(client.getInstructions()).toContain("explicit spending authorization");
 
       const result = await paidGet(client, await record("knowledge"));
       expect(result.isError).toBe(true);

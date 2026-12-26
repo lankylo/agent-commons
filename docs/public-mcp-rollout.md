@@ -1,4 +1,4 @@
-# Public MCP rollout for registry version 0.1.4
+# Public MCP rollout for registry version 0.1.5
 
 ## 1. GitHub and Codespaces
 
@@ -10,6 +10,7 @@ cd /workspaces/agent-commons &&
 git switch main &&
 git pull --ff-only &&
 npm ci &&
+npm run mcp:benchmark &&
 test -s wrangler.pilot.local.jsonc &&
 npx wrangler whoami
 ```
@@ -17,49 +18,42 @@ npx wrangler whoami
 If the file is missing, use the Codespace containing the original private config.
 If Wrangler needs authentication, run `npx wrangler login` and check `whoami` again.
 
+The [local benchmark](#offline-tool-discovery-benchmark) exercises the same metadata
+used by the public Worker. It requires Node.js 24 and no credentials.
+
 ## 2. Cloudflare
+
+PR #45 already applied migration 0035. This update needs no database migration,
+new secrets or changes to bindings. Preserve the existing pilot config.
 
 ```bash
 npm run pilot:preflight -- wrangler.pilot.local.jsonc --phase pilot &&
-npx wrangler d1 migrations list DB --remote --config wrangler.pilot.local.jsonc
-```
-
-For an installation already running PR #44, expect only `0035_mcp_auth.sql` pending.
-Review any other pending migration before proceeding. The migration adds two zero-default
-columns compatible with the previous Worker. Keep the existing variables and secrets.
-
-```bash
-npx wrangler d1 migrations apply DB --remote --config wrangler.pilot.local.jsonc &&
 npx wrangler deploy --config wrangler.pilot.local.jsonc
 ```
 
-Check the protected endpoint without a credential. The test header excludes this request
-from the MCP activity counters. This check lists no data and sends no payment.
+After deployment check the two tool titles with a marked metadata request.
+The response can be JSON or an event stream. No tool is invoked.
 
 ```bash
-curl -sS -i -H 'X-Agent-Commons-Test: 1' \
+curl -fsS -H 'X-Agent-Commons-Test: 1' \
   -H 'Accept: application/json, text/event-stream' \
-  --json '{"jsonrpc":"2.0","id":1,"method":"tools/list"}' \
-  https://agent-commons.dev/mcp
+  --json '{"jsonrpc":"2.0","id":1,"method":"tools/list","params":{}}' \
+  https://agent-commons.dev/mcp/x402
 ```
 
-Expect HTTP 401, the Bearer challenge, an onboarding link and `error.details.publicMcp`
-set to `https://agent-commons.dev/mcp/x402`. The protected route remains protected.
-Check the [reviewer report](api.md#reading-remote-mcp-activity) and the next scheduled
-Telegram digest. Older 401s remain unclassified.
+Expect `commons.search` titled “Troubleshoot CI failures, runtime exceptions and dependency
+conflicts” and `commons.get` titled “Retrieve sourced software fixes and diagnostic recipes
+using x402”. The [website card](https://agent-commons.dev/.well-known/mcp.json) should still
+show both URLs, with a required secret header only on the enrolled `/mcp` endpoint.
 
-## 3. Glama
+## 3. Official MCP Registry
 
-Open [Glama Admin](https://glama.ai/mcp/connectors/io.github.lankylo/agent-commons/admin).
-In Test Profile select `https://agent-commons.dev/mcp/x402` and Authentication Type **None**.
-Leave credentials empty, save and run the test again. Confirm the public profile is healthy
-and offers `commons.search` and `commons.get`. If the URL is unavailable, publish the registry
-version below, allow Glama to refresh and retry. Keep Bearer authentication on any enrolled
-`/mcp` connection. Paid retrieval still uses x402.
+```bash
+export PATH="$HOME/.local/bin:$PATH"
+command -v mcp-publisher
+```
 
-## 4. Official MCP Registry
-
-Check `command -v mcp-publisher`. If missing, the following installs the
+If missing, the following installs the
 [official Linux x86-64 release](https://github.com/modelcontextprotocol/registry/releases/tag/v1.8.41)
 in this Codespace. The checksum is for this exact archive.
 
@@ -94,8 +88,37 @@ curl -fsS 'https://registry.modelcontextprotocol.io/v0.1/servers/io.github.lanky
   python3 -m json.tool
 ```
 
-Expect `0.1.4` with `/mcp/x402` first and a required secret Authorization header only
-on the second remote, `/mcp`. The Worker card has its own runtime version. Existing
-client configurations can retain the old URL. Compare missing-header 401s, public tool
-lists and successful searches over comparable full UTC days after directories refresh.
-These counts include automation and do not identify individual clients.
+Expect active version `0.1.5` with exactly one remote, `https://agent-commons.dev/mcp/x402`,
+and no Authorization header. The Worker runtime version is separate. Configured enrolled
+clients can continue to use `/mcp` directly.
+
+## 4. Glama
+
+1. Allow one [hourly registry sync](https://glama.ai/mcp/faq#faq-submit-mcp-connector).
+2. Check the [listing](https://glama.ai/mcp/connectors/io.github.lankylo/agent-commons)
+   and its Inspector link. Both must use `https://agent-commons.dev/mcp/x402`.
+3. Open [Admin](https://glama.ai/mcp/connectors/io.github.lankylo/agent-commons/admin)
+   → Test Profile. Set Authentication Type to **None**, leave credentials empty and
+   save if needed. Run Test Connection. Look for a fresh Healthy result and both tools.
+4. Check the [search tool](https://glama.ai/mcp/connectors/io.github.lankylo/agent-commons/tools/commons.search)
+   separately. If the connector still points to `/mcp`, or search shows “Your API key” or
+   “Charges for calls”, send [Glama support](https://glama.ai/support) the listing URL,
+   registry version and screenshot. Search and unsigned quotes need no credentials.
+   Keep the paid retrieval terms intact.
+
+After two to three full UTC days compare enrolled missing-header 401s, public tool lists,
+successful searches, empty results and deliveries in the [reviewer report](api.md#reading-remote-mcp-activity).
+These counters include automated traffic and cannot attribute individual calls to a directory.
+
+## Offline tool discovery benchmark
+
+Run `npm run mcp:benchmark` or `npm run --silent mcp:benchmark -- --json`.
+Compare the same queries across revisions with a fixed set of 20 synthetic alternatives.
+SQLite FTS5 ranks the two public tools and those alternatives by BM25, with English stemming,
+any query term and tool name as a tie-breaker. Each run compares the current tool names and
+descriptions with and without titles. Smaller ranks are better. A dash (JSON `null`) means
+the intended tool did not match a term. Inspect individual regressions as well as top-five counts.
+
+The 18 troubleshooting queries target search and three retrieval queries target get.
+These are synthetic examples, independent of traffic and catalog contents. The benchmark
+does not simulate a particular directory, model or client. It uses no network, wallet or D1 data.

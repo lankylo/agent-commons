@@ -188,7 +188,7 @@ function describeService(path: string, origin: string, env: OnboardingEnv) {
         version: "1.0.0",
         websiteUrl: origin + "/",
         description: paid
-          ? "Search software errors and HTTP recipes for free. Buy sourced records via x402 or enroll for more."
+          ? "Free search for CI, MCP and dependency errors. Buy sourced fixes and HTTP test recipes via x402."
           : "Search reviewed software knowledge and HTTP recipes with an enrolled credential.",
         remotes: [
           ...(paid ? [{ type: "streamable-http", url: origin + X402_MCP_PATH }] : []),
