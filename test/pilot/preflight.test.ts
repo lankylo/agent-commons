@@ -282,6 +282,7 @@ describe("pilot preflight", () => {
   it("detects accidental secrets without echoing their values", () => {
     const secretCases: Array<Record<string, unknown>> = [
       { vars: { REVIEWER_TOKEN: TOKEN } },
+      { vars: { REVIEWER_ID: "acm." + "ab".repeat(32) } },
       { vars: { REVIEWER_ID: TOKEN } },
       { vars: { ENROLLMENT_URI: "ac1_abcdefghijklmnop" } },
       { vars: { NOTE: `0x${"ab".repeat(32)}` } },
