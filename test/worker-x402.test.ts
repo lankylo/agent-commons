@@ -23,6 +23,7 @@ import {
   type VerifyResult,
 } from "../src/payments/x402";
 import { demandReport } from "../src/registry/demand";
+import { collectContributorNotices, ContributorInbox } from "../src/registry/contributor-inbox";
 import { linkNeed } from "../src/registry/needs-inbox";
 import { discoveryReport, countDiscovery } from "../src/registry/discovery-usage";
 import { renderDiscovery } from "../src/onboarding/discovery";
@@ -271,6 +272,16 @@ describe("x402 paid retrieval", () => {
       { entry_id: expect.any(Number), amount_minor: 5_000, agent_id: ownerAgent },
     ]);
     const share = entries.results[0]!;
+    const inbox = new ContributorInbox(db, ownerAgent);
+    const events = async () => {
+      await collectContributorNotices(db);
+      return (await inbox.read()).notices.filter((n) => n.contributionId === id);
+    };
+    const pending = await events();
+    expect(pending.filter((n) => n.kind === "first_sale")).toHaveLength(1);
+    expect(pending.some((n) => n.kind === "earnings_available")).toBe(false);
+    expect(JSON.stringify(pending)).not.toContain(payer);
+    expect(purchased.body).not.toHaveProperty("contributorNotification");
     await settleDue(db, () => new Date(START));
     const available = await db
       .prepare(
@@ -279,6 +290,12 @@ describe("x402 paid retrieval", () => {
       .bind(share.entry_id)
       .first();
     expect(available).toEqual({ amount_minor: 5_000 });
+    await events();
+    const settled = await events();
+    expect(settled.filter((n) => n.kind === "first_sale")).toHaveLength(1);
+    expect(settled.filter((n) => n.kind === "earnings_available")).toMatchObject([
+      { amountMinor: 5000, currency: "USDC" },
+    ]);
 
     const account = (await accountOf(payer))!;
     const { token } = await new CredentialService(db).issueCredential(account.agent_id as AgentId, {

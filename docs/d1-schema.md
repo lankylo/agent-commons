@@ -411,3 +411,14 @@ WHERE NOT EXISTS (SELECT 1 FROM contribution_versions v WHERE v.contribution_id 
 - **Verification events, feedback aggregation and richer retrieval records:** Phases 5–6; they will reference `contribution_versions` and `operators` by FK. Retention and any trust effects remain separate decisions.
 - **Takedown / erasure:** needs a legal decision. A likely shape is a tombstone table that withdraws a version from serving while keeping its identity, hash and references intact, plus purging the R2 body; the immutability triggers would need a documented exception path.
 - **Operator/agent ID format and PK type** are fixed when the identity implementation lands.
+
+
+## Private contributor milestones (migration 0036)
+
+`contributor_milestones` projects review decisions, matched source verification, the first
+independent licence per version and movements of settled contributor shares. The scheduled
+collector inserts unseen events into `contributor_notices` using stable unique event keys.
+Sequence numbers stay internal. Each recipient uses an opaque notice ID to page or acknowledge.
+The history follows the underlying contribution and ledger records. The 90-day expiry of needs
+reports does not apply to this channel. No trigger writes to a payment or review table.
+See the [API](api.md#private-contributor-inbox) and [deployment steps](contributor-rollout.md).

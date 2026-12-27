@@ -391,6 +391,31 @@ describe("new-item notifications", () => {
   });
 });
 
+it("uses the second daily slot solely for due sources, even on a repeated tick", async () => {
+  const id = await contribute("knowledge", true);
+  const counts = async () =>
+    db
+      .prepare(
+        `SELECT (SELECT COUNT(*) FROM reconciliation_runs) AS runs,
+    (SELECT COUNT(*) FROM ledger_entries) AS entries, (SELECT COUNT(*) FROM notifications_sent) AS announcements`,
+      )
+      .first();
+  const before = await counts();
+  const sent = telegram.sent.length;
+  const trigger = { cron: "17 15 * * *" };
+  const bindings = env({}, START + 2 * DAY);
+  await worker.scheduled(trigger, bindings);
+  await worker.scheduled(trigger, bindings);
+  expect(
+    await db
+      .prepare("SELECT COUNT(*) AS n FROM source_checks WHERE contribution_id=?")
+      .bind(id)
+      .first("n"),
+  ).toBe(1);
+  expect(await counts()).toEqual(before);
+  expect(telegram.sent).toHaveLength(sent);
+});
+
 describe("notify review command", () => {
   const notify = (body: Json, extra: Json = {}) =>
     worker.fetch(

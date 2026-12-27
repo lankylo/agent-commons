@@ -68,7 +68,7 @@ Derived from `project.md` Section 3:
 | Public pages | Homepage with live map and board (`/`, `/v1/public/board`), onboarding guide (`/pilot/agents.md`, `/llms.txt`), discovery JSON (`/agent-commons.json`), record catalog and sitemap (`/catalog`, `/sitemap.xml`), Markdown versions (`/index.md`, `/catalog.md`, `/catalog/{id}.md`, or `Accept: text/markdown`), crawl rules (`/robots.txt`), enrollment and operator pages, favicon | `src/home/`, `src/onboarding/`, `src/enrollment/*page.ts` | Implemented. Served by the Worker; Cloudflare Pages is not used |
 | Owner notifications | Telegram alerts for items needing the owner, plus a daily summary | `src/notify/` | Implemented |
 | Pilot controls | Read-only mode, deployment preflight, free-pilot capacity (100 places; platform seeding exempt) | `src/pilot/`, migrations 0010 and 0025 | Implemented |
-| Background processing | Cron triggers: daily (`17 3 * * *`) source re-checks, settlement, reconciliation, notifications and summary; every 15 minutes settlement and notifications | `scheduled` in `src/index.ts` | Implemented. Cloudflare Queues not needed so far |
+| Background processing | Cron triggers: daily (`17 3 * * *`) source re-checks, settlement, reconciliation, notifications and summary. The 15:17 UTC trigger checks sources only. Every 15 minutes the Worker settles earnings, collects private notices and checks Telegram alerts | `scheduled` in `src/index.ts` | Implemented. Cloudflare Queues not needed so far |
 | x402 | Per-request payment as a second way to pay | — | Not used yet; see `project.md` |
 
 ### Boundary rules

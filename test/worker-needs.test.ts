@@ -430,6 +430,94 @@ describe("private report inbox", () => {
         })) as typeof fetch,
     );
   }
+  it("keeps editorial milestones private and deduplicates repeated source checks", async () => {
+    const channel = "contributions";
+    const id = await fixture("Source matching example");
+    await listVersion(proxy.env, id);
+    await db
+      .prepare(
+        `INSERT INTO version_trust(contribution_id,version,source_status,source_checked_at,verified,updated_at)
+      VALUES (?,1,'matched',?,1,?) ON CONFLICT(contribution_id,version) DO UPDATE SET
+      source_status='matched',source_checked_at=excluded.source_checked_at,verified=1`,
+      )
+      .bind(id, clock.toISOString(), clock.toISOString())
+      .run();
+    const rejected = await fixture("Review failure example");
+    const review = new QualityReviewer(proxy.env, "private-reviewer");
+    expect(
+      (await review.decide(rejected, 1, "rejected", "[sources] sensitive review text")).ok,
+    ).toBe(true);
+    const tick = () => worker.scheduled({ cron: "*/15 * * * *" }, { DB: db, NEEDS_INTAKE: "on" });
+    await tick();
+    await db
+      .prepare("UPDATE version_trust SET source_checked_at=? WHERE contribution_id=?")
+      .bind(new Date(clock.getTime() + 1000).toISOString(), id)
+      .run();
+    await tick();
+    const response = await inbox(opC, { channel });
+    expect(response.headers.get("Cache-Control")).toBe("private, no-store");
+    const page = (await response.json()) as { notices: { kind: string; noticeId: string }[] };
+    expect(page.notices.filter((n) => n.kind === "source_verified")).toHaveLength(1);
+    expect(page.notices).toContainEqual(
+      expect.objectContaining({
+        contributionId: rejected,
+        kind: "rejected",
+        reasonCode: "check_sources",
+      }),
+    );
+    expect(JSON.stringify(page)).not.toMatch(
+      /private-reviewer|sensitive review text|Review failure example/,
+    );
+    const token = page.notices[0]!.noticeId;
+    expect(await (await inbox(opB, { channel, after: token })).json()).toMatchObject({
+      notices: [],
+    });
+    expect(await (await inbox(opB, { channel, acknowledge: token })).json()).toMatchObject({
+      notices: [],
+    });
+    const hint = await search(opC);
+    expect(hint.headers.get("Cache-Control")).toContain("no-store");
+    expect(await hint.json()).toMatchObject({ contributorNotification: { noticeId: token } });
+    await inbox(opC, { channel, acknowledge: token });
+    await tick();
+    expect(await (await inbox(opC, { channel })).json()).toMatchObject({
+      notices: expect.arrayContaining([
+        expect.objectContaining({ noticeId: token, acknowledged: true }),
+      ]),
+    });
+    expect((await inbox(opC, { channel: "other" })).status).toBe(400);
+    expect((await inbox(null, { channel })).status).toBe(401);
+  });
+
+  it("pages only the caller's history and keeps the cursor stable across inserts", async () => {
+    const id = await fixture("History paging");
+    const add = async (n: number) =>
+      db
+        .prepare(
+          `INSERT INTO contributor_notices(event_key,agent_id,contribution_id,version,kind,occurred_at)
+       VALUES (?, ?, ?, 1, 'listed', ?)`,
+        )
+        .bind("pagination:" + n, opA1.agentId, id, clock.toISOString())
+        .run();
+    for (let i = 0; i < 21; i++) await add(i);
+    const page = async (after?: string) =>
+      (await (await inbox(opA1, { channel: "contributions", after })).json()) as {
+        nextCursor: string | null;
+        notices: { noticeId: string }[];
+      };
+    const first = await page();
+    expect(first.notices).toHaveLength(20);
+    expect(first.nextCursor).toMatch(/^[a-f0-9]{32}$/);
+    await add(21);
+    const rest = await page(first.nextCursor!);
+    expect(rest.notices).toHaveLength(1);
+    expect(rest.nextCursor).toBeNull();
+    expect(new Set([...first.notices, ...rest.notices].map((x) => x.noticeId)).size).toBe(21);
+    expect(
+      await (await inbox(opA2, { channel: "contributions", after: first.nextCursor })).json(),
+    ).toMatchObject({ notices: [] });
+  });
+
   it("requires a credential, strict fields, bounded input, intake and the shared rate limit", async () => {
     expect((await inbox(null)).status).toBe(401);
     for (const data of [

@@ -1,3 +1,4 @@
+import { collectContributorNotices, ContributorInbox } from "../src/registry/contributor-inbox";
 import { execFileSync } from "node:child_process";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -362,6 +363,14 @@ describe("refunds", () => {
     const before = await balances(owner);
     expect((await review("refund", { purchaseRef, reason: "Late dispute" })).status).toBe(200);
     expect((await balances(owner)).available).toBe(before.available - PRICE / 2);
+    await collectContributorNotices(db);
+    const page = await new ContributorInbox(db, owner.agentId).read();
+    expect(
+      page.notices.filter(
+        (item) => item.contributionId === id && item.kind === "earnings_reversed",
+      ),
+    ).toMatchObject([{ amountMinor: PRICE / 2, currency: "USDC" }]);
+    expect(JSON.stringify(page)).not.toContain(purchaseRef);
   });
 
   it("refuses unknown purchases and bad requests", async () => {

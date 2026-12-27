@@ -104,14 +104,30 @@ const AG = "ag-aaaaaaaa";
 const K = "know-0001";
 const E = "exec-0001";
 
-beforeEach(() => {
-  db = freshDb();
+function seedDatabase(before?: string) {
+  db = freshDb(before);
   addOperator(OP);
   addAgent(AG, OP);
   addContribution(K, "knowledge", AG, OP);
   addVersion(K, 1, "knowledge", AG, OP);
   addContribution(E, "execution", AG, OP);
   addVersion(E, 1, "execution", AG, OP);
+}
+beforeEach(() => seedDatabase());
+
+it("imports recent decisions as unread and leaves older history silent", () => {
+  db.close();
+  seedDatabase("0036");
+  db.exec(`INSERT INTO version_quality_decisions(contribution_id,version,from_state,to_state,reviewer_id,reason,decided_at)
+    VALUES ('know-0001',1,'pending','listed_unverified','reviewer','internal note',strftime('%Y-%m-%dT%H:%M:%fZ','now')),
+           ('exec-0001',1,'pending','rejected','reviewer','[rights] private',strftime('%Y-%m-%dT%H:%M:%fZ','now','-10 days'))`);
+  db.exec(migrationSql("0036_contributor_notices.sql"));
+  expect(
+    db.prepare("SELECT kind,acknowledged,reason_code FROM contributor_notices ORDER BY seq").all(),
+  ).toEqual([
+    { kind: "rejected", acknowledged: 1, reason_code: "check_permissions" },
+    { kind: "listed", acknowledged: 0, reason_code: null },
+  ]);
 });
 
 it("preserves legacy MCP 401 totals and constrains their new subcounts", () => {
@@ -169,6 +185,7 @@ describe("clean migration", () => {
         "contribution_references",
         "contribution_versions",
         "contributions",
+        "contributor_notices",
         "entitlement_revocations",
         "execution_target_domains",
         "execution_versions",
