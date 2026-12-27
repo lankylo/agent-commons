@@ -1,10 +1,5 @@
 // Fixed reporting queries only. Never call review operations (even needs review purges data).
-import {
-  APPROVED_UNSENT,
-  AWAITING_APPROVAL,
-  VALIDATION_DUE,
-  VERSIONS_WITH_STATE,
-} from "../notify/notifications";
+import { workload, OPEN_NEED, SOURCE_ISSUE, VALIDATION_DUE, VERSIONS_WITH_STATE } from "./workload";
 import { PAID_PRICE_LIST, PILOT_PRICE_LIST, type ContentFamily } from "../payments/pricing";
 import { resolvePaymentsMode } from "../payments/provider";
 import { demandReport, testWallets } from "./demand";
@@ -12,27 +7,8 @@ import { discoveryReport } from "./discovery-usage";
 import { countDueSources } from "./source-check";
 import { isPlatformTested, trustKey, TrustStore } from "./trust";
 
-const OPEN_NEED = `r.expires_at > ?1 AND NOT EXISTS (
-  SELECT 1 FROM needs_fulfilments f JOIN version_quality_states s USING(contribution_id,version)
-  WHERE f.report_id=r.id AND s.state='listed_unverified')`;
-const SOURCE_ISSUE = `q.state='listed_unverified' AND v.family='knowledge'
-  AND COALESCE(t.source_status,'unchecked') IN ('unchecked','changed','unconfirmed','unreachable')`;
-
 export async function overview(db: D1Database, now: Date) {
-  const work = await db
-    .prepare(
-      `SELECT
-    (SELECT count(*) FROM version_quality_states WHERE state='pending') AS pendingReviews,
-    (SELECT count(*) FROM ${VERSIONS_WITH_STATE} WHERE ${VALIDATION_DUE}) AS platformTestsDue,
-    (SELECT count(*) FROM ${VERSIONS_WITH_STATE} LEFT JOIN version_trust t
-     ON t.contribution_id=v.contribution_id AND t.version=v.version WHERE ${SOURCE_ISSUE}) AS sourceIssues,
-    (SELECT count(DISTINCT r.fingerprint) FROM needs_reports r WHERE ${OPEN_NEED}) AS openNeedGroups,
-    (SELECT count(*) FROM contributor_notices WHERE acknowledged=0) AS unacknowledgedNotices,
-    (SELECT count(*) FROM payout_requests r WHERE ${AWAITING_APPROVAL}) AS payoutApprovals,
-    (SELECT count(*) FROM payout_requests r WHERE ${APPROVED_UNSENT}) AS payoutsToSend`,
-    )
-    .bind(now.toISOString())
-    .first();
+  const work = await workload(db, now);
   const latestReconciliation = await db
     .prepare(
       `SELECT ran_at AS ranAt, ok,
@@ -127,6 +103,8 @@ export async function recordReport(
   return {
     found: true,
     record: row,
+    listed: row.state === "listed_unverified",
+    platformTested: isPlatformTested(trust),
     scope,
     trust,
     mode,

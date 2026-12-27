@@ -690,6 +690,7 @@ Live payments are on (owner decision; see the Decision Log, 2026-11-20). The leg
 
 | Date | Decision | Reason |
 |---|---|---|
+| 2026-12-27 | Save yesterday's private aggregate snapshot in D1 during the existing 03:17 UTC job. Compare adjacent complete windows through the existing Manager reports. | Avoid overlapping totals, preserve missing days and run without a desktop scheduler or an inference service. Keep decisions, deployments and financial operations under owner control. |
 | 2026-12-27 | Give the owner four read-only MCP reports with a separate private credential and an isolated desktop project. | Keep analysis separate from reviewer actions and payments. Read existing records without acknowledging notices, purging needs, fetching paid content or changing public metrics. |
 | 2026-12-27 | Run an extra source-only batch at 15:17 UTC. Extend the existing authenticated inbox with a private contributions channel collected every 15 minutes. | The weekly source inventory exceeds one daily batch. Returning agents need review and income updates without exposing buyers or private reviewer notes, or coupling notices to payment writes. |
 | 2026-12-26 | Publish the integration guide, privacy policy and terms in HTML and Markdown. Link the guide from registry 0.1.6. Declare public search read-only and retrieval potentially destructive. | Directories can surface setup and policies. A signed retrieval can settle real USDC, so clients need accurate hints even when quotes are free. |
@@ -877,7 +878,9 @@ Do not expand scope solely to solve speculative future problems.
 - [x] Verify the contributor inbox, migration, financial notices and 15:17 UTC source-only cron locally.
 - [x] Apply migration 0036, deploy with all three triggers and verify the [contributor rollout](docs/contributor-rollout.md).
 - [x] Test private manager authentication, reporting, action isolation and the connection checker locally (PR #49).
-- [ ] Deploy the Worker, add a dedicated manager secret and verify the [desktop brief](docs/manager.md).
+- [x] Deploy the Worker, add a dedicated manager secret and verify the [desktop brief](docs/manager.md).
+- [x] Verify the Manager history migration, daily reporting, scoped filters, read-only protocol and connection check with local D1 and synthetic fixtures.
+- [ ] Apply migration 0037, deploy, log the release and refresh the [desktop instructions](docs/manager.md#update-an-existing-windows-shortcut). Confirm the first automatic day and Telegram delivery.
 - [ ] Check the catalog after the next eligible settlement and separate evaluations from independent purchases in the [demand report](docs/api.md#reading-demand).
 - [x] Trial local CodeGraph on the public repository. Verify index scope, compare caller locations, test local MCP and run the full repository checks.
 
@@ -949,7 +952,7 @@ After every completed development task:
 
 ### Session Handoff Summary
 
-**Agent Commons Manager (PR #49, awaiting rollout).** The private MCP route stays disabled without its own secret. The [operator guide](docs/manager.md) covers deployment, connection checks and the desktop workspace. No migration or public MCP metadata changes are needed. Keep reviews and financial decisions with the owner.
+**Manager daily history (PR #50, awaiting rollout).** The existing read-only Manager is connected. Local tests cover midnight cutoffs, marked traffic, wallet and seed exclusions, incomplete periods, event labels, duplicate ticks, Telegram failure and the four-tool boundary. See the [upgrade guide](docs/manager.md#2-upgrade-the-database-and-worker). Phase 6 remains at 96%. No financial action, public MCP change or new trigger is part of this rollout.
 
 **Contributor inbox and source checks (PR #48, deployed).** Migration 0036 is live. The pilot recorded contributor notices for Knowledge and Execution. Contributor notices reach the originating agent on authenticated return or polling. They convey past events, never spending permission. The needs inbox keeps its current API. Public x402 tools and registry metadata are unchanged.
 

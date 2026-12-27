@@ -11,7 +11,10 @@ import { ContributionRegistry, type RegistryEnv } from "../src/registry/creation
 import { Ledger } from "../src/payments/ledger";
 import { issueEarnings } from "../src/payments/earnings";
 import { HTTPBIN_EXECUTION_SEED, HTTPBIN_KNOWLEDGE_SEED } from "../src/seed/httpbin";
-import { NOTIFY_CRON, notifyNew } from "../src/notify/notifications";
+import { NOTIFY_CRON, notifyNew, sendDigest } from "../src/notify/notifications";
+import { collectContributorNotices } from "../src/registry/contributor-inbox";
+import { buildDay, history, saveDay, utcDay } from "../src/registry/manager-history";
+import { countDiscovery, countQuote } from "../src/registry/discovery-usage";
 import { telegramOf } from "../src/notify/telegram";
 import { runRemoteReview } from "../src/review/client";
 import worker from "../src/index";
@@ -371,9 +374,46 @@ describe("new-item notifications", () => {
         "UPDATE mcp_daily_counts SET auth_missing=2,auth_rejected=1 WHERE day='2026-11-20' AND endpoint='enrolled' AND outcome='auth'",
       )
       .run();
-    await worker.scheduled({ cron: "17 3 * * *" }, env({}, START + DAY));
+    await db
+      .prepare(
+        `INSERT INTO mcp_daily_counts(day,endpoint,stage,outcome,count)
+      VALUES ('2026-11-21','public','list','request',777)`,
+      )
+      .run();
+    await db
+      .prepare(
+        "INSERT INTO usage_daily_counts VALUES ('2026-11-20','search',2),('2026-11-21','search',99)",
+      )
+      .run();
+    await db
+      .prepare(
+        "INSERT INTO wallet_accounts (address,operator_id,agent_id,enrolled_at) VALUES (?,?,?,?)",
+      )
+      .bind("0x" + hex(++counter, 40), owner.operatorId, owner.agentId, "2026-11-21T00:00:00Z")
+      .run();
+    const tick = () => worker.scheduled({ cron: "17 3 * * *" }, env({}, START + DAY));
+    await tick();
     const text = message();
     expect(text).toContain("tools/list 8");
+    expect(text).toContain("Searches 2, retrievals 0");
+    expect(text).toContain("Owner priorities");
+    expect(text).toContain("Coverage this week 1/7");
+    const before = telegram.sent.length;
+    await tick();
+    expect(telegram.sent).toHaveLength(before);
+    const h = await history(db, new Date(START + DAY), 7);
+    expect(h).toMatchObject({
+      delta: null,
+      current: { coveredDays: 1, totals: null },
+      lastDay: {
+        delivery: "sent",
+        day: "2026-11-20",
+        gross: { newOperators: 2, depositsMinor: 7000000 },
+        discovery: { mcp: { activation: { public: { listRequests: 8 } } } },
+      },
+    });
+    for (const privateValue of [TOKEN, wallet, owner.agentId, owner.operatorId, "notifyword"])
+      expect(JSON.stringify(h)).not.toContain(privateValue);
     expect(text).toContain("Read attempts 3, delivered 1, quotes 1, with settlement 1");
     expect(text).toContain("get/paymentRejected 1");
     expect(text).toContain("MCP 401s 5, missing header 2, rejected header 1, unclassified 2");
@@ -381,7 +421,7 @@ describe("new-item notifications", () => {
     expect(text.startsWith("Agent Commons: daily summary")).toBe(true);
     expect(text).toContain("Public searches 0");
     expect(text).toContain("sample probes 0");
-    expect(text).toContain(`Activity since ${at(START).slice(0, 10)} (UTC)`);
+    expect(text).toContain(`Activity for ${at(START).slice(0, 10)} (UTC)`);
     expect(text).toContain("Deposits 7 USDC");
     expect(text).toContain("verification rewards 0.025 USDC");
     expect(text).toContain("New operators 2");
@@ -396,7 +436,7 @@ it("uses the second daily slot solely for due sources, even on a repeated tick",
   const counts = async () =>
     db
       .prepare(
-        `SELECT (SELECT COUNT(*) FROM reconciliation_runs) AS runs,
+        `SELECT (SELECT COUNT(*) FROM manager_days) AS days, (SELECT COUNT(*) FROM reconciliation_runs) AS runs,
     (SELECT COUNT(*) FROM ledger_entries) AS entries, (SELECT COUNT(*) FROM notifications_sent) AS announcements`,
       )
       .first();
@@ -439,6 +479,10 @@ describe("notify review command", () => {
     expect(((await (await notify({ action: "now" })).json()) as Json).status).toBe("nothing");
     expect(((await (await notify({ action: "digest" })).json()) as Json).status).toBe("sent");
     expect(message()).toContain("daily summary");
+    expect(message()).toContain("Manual preview");
+    expect(
+      await db.prepare("SELECT count(*) AS n FROM manager_days WHERE day='2026-11-19'").first("n"),
+    ).toBe(0);
 
     expect((await notify({ action: "nope" })).status).toBe(400);
     expect((await notify({}, { NOTIFICATIONS: undefined })).status).toBe(409);
@@ -463,5 +507,122 @@ describe("notify review command", () => {
       { path: "/v1/review/notify", body: { action: "test" } },
       { path: "/v1/review/notify", body: { action: "now" } },
     ]);
+  });
+});
+
+describe("private daily history", () => {
+  it("removes marked activity while retaining gross counts and keeps the next day out", async () => {
+    const now = () => new Date("2026-12-31T23:59:59.999Z");
+    await countDiscovery({ DB: db, NOW: now }, "restSearch", [], true);
+    await countDiscovery({ DB: db, NOW: now }, "mcpSearch", [], false);
+    await countDiscovery({ DB: db, NOW: now }, "enrolledTool", undefined, true);
+    await countQuote(db, now(), null, true, false);
+    await countDiscovery({ DB: db, NOW: () => new Date("2027-01-01T00:00:00Z") }, "mcpSearch", []);
+    const snapshot = await buildDay(db, new Date("2027-01-01T03:17:00Z"), undefined);
+    expect(snapshot).toMatchObject({
+      day: "2026-12-31",
+      discovery: {
+        publicSearches: { total: 2, zeroResults: 2 },
+        quotes: { sample: 1 },
+        mcp: { successfulTools: 2 },
+      },
+      filtered: {
+        publicSearches: 1,
+        emptySearches: 1,
+        markedSearches: 1,
+        markedQuotes: 1,
+        sampleProbes: 0,
+        successfulTools: 1,
+      },
+    });
+  });
+
+  it("retains failed and disabled deliveries and never claims a day twice", async () => {
+    const now = () => new Date("2027-03-05T03:17:00Z");
+    const off = await sendDigest(db, {}, now, {});
+    expect(off.status).toBe("off");
+    const later = () => new Date("2027-03-06T03:17:00Z");
+    let attempts = 0;
+    const tick = () =>
+      sendDigest(
+        db,
+        {
+          NOTIFICATIONS: "telegram",
+          TELEGRAM_SEND: async () => {
+            attempts++;
+            return false;
+          },
+        },
+        later,
+        {},
+      );
+    expect((await Promise.all([tick(), tick()])).map((r) => r.status).sort()).toEqual([
+      "failed",
+      "nothing",
+    ]);
+    expect(attempts).toBe(1);
+    expect((await history(db, later(), 1)).lastDay?.delivery).toBe("failed");
+    expect((await history(db, later(), 1, "2027-03-04")).lastDay?.delivery).toBe("off");
+    await expect(db.prepare("UPDATE manager_days SET snapshot=snapshot").run()).rejects.toThrow(
+      /immutable/,
+    );
+  });
+
+  it("compares adjacent complete periods across leap day, separates gauges and restricts labels", async () => {
+    const at = new Date("2028-03-02T03:17:00Z");
+    const day = await buildDay(db, at, undefined);
+    const insert = db.prepare("INSERT INTO manager_days VALUES (?,?,?,'sent')");
+    for (let i = 0; i < 180; i += 30) {
+      await db.batch(
+        Array.from({ length: 30 }, (_, j) => {
+          const d = utcDay(at, -1 - i - j);
+          const data = { ...day, day: d, gross: { ...day.gross, purchases: i + j === 0 ? 5 : 1 } };
+          return insert.bind(d, at.toISOString(), JSON.stringify(data));
+        }),
+      );
+    }
+    await db
+      .prepare(
+        `INSERT INTO manager_events VALUES
+        ('2028-03-01T09:00:00.000Z','deployment','pr-50'),
+        ('2028-02-29T09:00:00.000Z','decision','trial search'),
+        ('2028-03-03T09:00:00.000Z','decision','later')`,
+      )
+      .run();
+    await expect(
+      db
+        .prepare("INSERT INTO manager_events(kind,label) VALUES ('decision','https://private')")
+        .run(),
+    ).rejects.toThrow();
+    for (const days of [1, 7, 30, 90] as const) {
+      const r = await history(db, at, days);
+      expect(r.current.totals?.purchases).toBe(days + 4);
+      expect(r.previous.totals?.purchases).toBe(days);
+      expect(r.delta?.purchases).toBe(4);
+      expect(r.current.totals).not.toHaveProperty("buyers");
+      expect(r.current.totals).not.toHaveProperty("pendingReviews");
+      expect(r.untrustedEvents).toHaveLength(2);
+    }
+    expect((await history(db, at, 7, "2028-02-29")).untrustedEvents).toHaveLength(1);
+    expect(await saveDay(db, day, "off")).toBe(false);
+    expect((await history(db, at, 90, "2028-02-29")).delta).toBeNull();
+  });
+
+  it("separates seed notices and contributions without losing uncollected milestones", async () => {
+    await contribute("knowledge", true);
+    await collectContributorNotices(db);
+    await contribute("knowledge", true);
+    await db
+      .prepare("INSERT INTO pilot_capacity_exempt_operators VALUES (?,'seed',?)")
+      .bind(owner.operatorId, at())
+      .run();
+    const s = await buildDay(db, new Date(START + DAY), undefined);
+    expect(s.work.awaitingCollection).toBeGreaterThan(0);
+    expect(s.work.seedUnacknowledged).toBeGreaterThan(0);
+    expect(s.work.unacknowledgedNotices).toBe(
+      s.work.seedUnacknowledged + s.work.otherUnacknowledged,
+    );
+    expect(s.gross.nonSeedVersions).toBe(0);
+    expect(s.gross.newVersions).toBeGreaterThan(0);
   });
 });

@@ -681,6 +681,11 @@ describe("private read-only manager", () => {
         ["manager.record", { ...ref, action: "approve" }],
         ["manager.record", { ...ref, version: 0 }],
         ["manager.traction", { days: 31 }],
+        ["manager.traction", { historyDays: 2 }],
+        ["manager.traction", { historyDays: 7, days: 1 }],
+        ["manager.traction", { historyDays: 7, through: "2030-02-30" }],
+        ["manager.traction", { historyDays: 7, through: "2099-01-01" }],
+        ["manager.traction", { through: "2020-01-01" }],
         ["manager.queue", { sql: "DELETE" }],
         ["commons.purchase", ref],
       ] as const) {
@@ -706,6 +711,12 @@ describe("private read-only manager", () => {
       expect(list.oldestTenPerTask.filter((row) => row.task === "review")).toMatchObject(
         pending.results.map((row, index) => ({ ...row, position: index + 1 })),
       );
+      expect(await call("manager.traction", { historyDays: 90 })).toMatchObject({
+        current: { coveredDays: 0, totals: null },
+        previous: { coveredDays: 0 },
+        delta: null,
+        lastDay: null,
+      });
       expect(await call("manager.traction")).toMatchObject({
         daysIncludingTodayUTC: 7,
         demand: { walletFilterEnabled: false },
@@ -723,6 +734,8 @@ describe("private read-only manager", () => {
       expect(await call("manager.record", ref)).toMatchObject({
         listedPriceMinorUSDC: 10000,
         scope: { declaredSideEffect: "read-only" },
+        listed: true,
+        platformTested: true,
         trust: { verified: false, checks: ["platform_validated"] },
         latestNotices: [{ kind: "listed", status: "awaiting_collection" }],
       });

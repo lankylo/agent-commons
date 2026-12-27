@@ -739,15 +739,15 @@ and explicit requests for the sample. Buyer counts come from purchase entitlemen
 buyer purchased in the window and has at least two purchases across their history. Purchases
 are gross, including any later refunded. Catalog GETs use self-reported search crawler names
 or selected search engine referral hosts, with crawler matches taking precedence. These counts
-cannot attribute a purchase to a lookup. The daily Telegram digest covers activity since the
-previous UTC midnight, using the same reporting window as its other counters.
+cannot attribute a purchase to a lookup. The daily Telegram digest covers the previous
+completed UTC calendar day. Live queues are labeled with their observation time.
 
 #### Reading remote MCP activity
 
 After migrations 0034 and 0035, run `npm run review:remote -- usage` with the existing reviewer credentials.
 Within `discovery.mcp.activation`, read `public` for `/mcp/x402` and `enrolled` for `/mcp`.
 Each covers the last 30 UTC days including today, starting when the new Worker began counting.
-The daily Telegram digest uses the same definitions since the previous UTC midnight.
+The daily Telegram digest uses the same definitions for the previous completed UTC day.
 It includes up to three leading error or refusal categories per endpoint. The reviewer report
 lists all of them. If the table or its authentication columns are unavailable, activation is null and the other reports continue.
 
@@ -1451,8 +1451,9 @@ Each item is announced once (`notifications_sent`, append-only). It is recorded 
 accepts the message, so a failed delivery is retried on the next run. On the very first run, earlier
 activity is recorded without being announced; owner work is always announced.
 
-**Every day** (the daily cron), the summary lists activity since the start of the previous UTC day,
-what is still waiting for the owner, and the reconciliation result with any alerts.
+**Every day** (the daily cron), the summary lists the previous complete UTC day's activity,
+current work, reconciliation alerts and up to three owner priorities. The [private Manager history](manager.md#daily-history)
+retains aggregates independently of Telegram and separates seed activity, marked tests and sample purchases.
 
 Messages are plain text and carry public IDs, titles, amounts and wallet addresses only. They never
 carry credentials, content or feedback text.

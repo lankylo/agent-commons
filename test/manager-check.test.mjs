@@ -9,6 +9,10 @@ const DB = {
       bind() {
         return this;
       },
+      async all() {
+        if (sql.includes("manager_days") || sql.includes("manager_events")) return { results: [] };
+        throw new Error("Unexpected query");
+      },
       async first() {
         if (sql.includes("pendingReviews")) return { pendingReviews: 0 };
         if (sql.includes("reconciliation_runs")) return null;
@@ -39,7 +43,7 @@ it("checks the real manager protocol at the pinned origin without following redi
     });
   };
   await checkManager(manager, send);
-  expect(requests).toEqual(["manager.overview"]);
+  expect(requests).toEqual(["manager.overview", "manager.traction"]);
 });
 
 it("rejects non-manager credentials before making a request", async () => {

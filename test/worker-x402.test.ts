@@ -22,6 +22,7 @@ import {
   type SettleResult,
   type VerifyResult,
 } from "../src/payments/x402";
+import { buildDay } from "../src/registry/manager-history";
 import { demandReport } from "../src/registry/demand";
 import { collectContributorNotices, ContributorInbox } from "../src/registry/contributor-inbox";
 import { linkNeed } from "../src/registry/needs-inbox";
@@ -486,6 +487,16 @@ describe("x402 paid retrieval", () => {
       await link(-1000);
       await link(1000);
     }
+    const tomorrow = new Date(START + 86400000);
+    const all = await buildDay(db, tomorrow, undefined);
+    const withoutPayer = await buildDay(db, tomorrow, payer);
+    expect(withoutPayer.gross).toEqual(all.gross);
+    expect(withoutPayer.filtered).toMatchObject({
+      walletFilterEnabled: true,
+      excludedPurchases: 1,
+      nonSamplePurchases: all.filtered!.nonSamplePurchases - 1,
+    });
+    expect(JSON.stringify(withoutPayer)).not.toContain(payer);
     const raw = await report();
     expect(raw.commercial).toMatchObject({ purchasesAfterFulfilment: 1, excludedPurchases: 0 });
     const filtered = await report([payer]);
