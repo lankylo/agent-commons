@@ -69,6 +69,7 @@ import {
   NeedsIntake,
   validateNeedsReport,
 } from "./registry/needs";
+import { handleManager, MANAGER_PATH } from "./mcp/manager";
 import { handleReview, REVIEW_PATH_PREFIX, type ReviewEnv } from "./review/routes";
 import {
   ENROLL_PATH_PREFIX,
@@ -1981,6 +1982,7 @@ const router = {
   async fetch(request: Request, env?: unknown, ctx?: Background): Promise<Response> {
     const workerEnv = (env ?? {}) as WorkerEnv;
     const { pathname } = new URL(request.url);
+    if (pathname === MANAGER_PATH) return handleManager(request, workerEnv);
     if (pathname === "/health") {
       return Response.json({ status: "ok", service: "agent-commons" });
     }

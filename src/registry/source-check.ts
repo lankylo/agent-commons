@@ -209,6 +209,13 @@ const DUE_SQL = `SELECT due.contribution_id, due.version, due.ordinal, due.uri, 
 
 const DUE_COUNT_SQL = `SELECT COUNT(*) AS n FROM ${LISTED_SOURCES} WHERE ${IS_DUE}`;
 
+export async function countDueSources(db: D1Database, now: Date): Promise<number> {
+  const cutoff = new Date(now.getTime() - SOURCE_CHECK_LIMITS.minIntervalDays * 86_400_000);
+  const row = await db.prepare(DUE_COUNT_SQL).bind(cutoff.toISOString()).first<{ n: number }>();
+  if (!row) throw new Error("Source count unavailable");
+  return row.n;
+}
+
 const INSERT_SQL = `INSERT INTO source_checks
   (contribution_id, version, ordinal, checked_at, outcome, http_status, observed_digest)
   VALUES (?, ?, ?, ?, ?, ?, ?)`;
@@ -269,13 +276,13 @@ export class SourceChecker {
       await this.db.batch(inserts);
       await new TrustStore(this.db, this.now).refresh();
     }
-    const remaining = await this.db.prepare(DUE_COUNT_SQL).bind(cutoff).first<{ n: number }>();
+    const remaining = await countDueSources(this.db, new Date(checkedAt));
     return {
       schemaVersion: "source-recheck/v1",
       checkedAt,
       checked: inserts.length,
       ...counts,
-      remainingDue: remaining?.n ?? 0,
+      remainingDue: remaining,
     };
   }
 }

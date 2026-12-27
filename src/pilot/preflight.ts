@@ -150,6 +150,7 @@ function isPlaceholder(value: unknown, anglesOnly = false): boolean {
 function secretLooking(value: string): boolean {
   return (
     isAcceptableReviewerToken(value) ||
+    /\bacm\.[0-9a-f]{64}/i.test(value) ||
     /\bac1_[A-Za-z0-9_-]{8,}/.test(value) ||
     /\b0x[0-9a-fA-F]{64}\b/.test(value) ||
     /-----BEGIN [A-Z ]*PRIVATE KEY-----/.test(value) ||

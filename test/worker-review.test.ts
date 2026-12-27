@@ -1,3 +1,5 @@
+import { Client, StreamableHTTPClientTransport } from "@modelcontextprotocol/client";
+import { collectContributorNotices } from "../src/registry/contributor-inbox";
 import { execFileSync } from "node:child_process";
 import { mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -562,6 +564,179 @@ describe("remote review: storage failures", () => {
     expect([422, 503]).toContain(a2.status);
     expect(await state(d.id)).toBe("pending");
     expect(await decisionCount(d.id)).toBe(0);
+  });
+});
+
+describe("private read-only manager", () => {
+  const manager = "acm." + "0123456789abcdef".repeat(4);
+  const url = "https://example.com/mcp/manager";
+  const bindings = () => ({
+    ...baseEnv(),
+    MCP_HTTP: "on",
+    MCP_ALLOWED_HOSTNAMES: "example.com",
+    MANAGER_TOKEN: manager,
+    PAYMENTS: "live",
+  });
+  it("rejects other credentials, disabled or invalid configurations and bad requests before storage", async () => {
+    const trap = untouchable();
+    async function post(
+      token: string,
+      override: Env = {},
+      headers: Record<string, string> = {},
+      body = "{}",
+    ) {
+      const res = await worker.fetch(
+        new Request(url, {
+          method: "POST",
+          headers: { Authorization: "Bearer " + token, ...headers },
+          body,
+        }),
+        { ...bindings(), ...trap.env, ...override },
+      );
+      expect(res.headers.get("Cache-Control")).toContain("no-store");
+      expect(await res.text()).not.toContain(token || "token");
+      return res.status;
+    }
+    expect(await post(manager, { MANAGER_TOKEN: undefined })).toBe(404);
+    expect(await post(manager, { MCP_HTTP: "off" })).toBe(404);
+    expect(await post(manager, { MANAGER_TOKEN: TOKEN })).toBe(503);
+    for (const t of ["", agentToken, TOKEN, manager.slice(0, -1) + "a"])
+      expect(await post(t)).toBe(401);
+    expect(await post(manager, {}, { Host: "other.example.com" })).toBe(403);
+    expect(await post(manager, {}, { Origin: "https://example.com" })).toBe(403);
+    expect(await post(manager, {}, {}, "[]")).toBe(400);
+    expect(await post(manager, {}, {}, "x".repeat(8193))).toBe(413);
+    expect(
+      (
+        await review(
+          "decide",
+          {},
+          { auth: "Bearer " + manager, env: { ...bindings(), ...trap.env } },
+        )
+      ).status,
+    ).toBe(401);
+    expect(trap.touched).toEqual([]);
+  });
+  it("exposes only four read tools and checks one exact record without writes or private payload access", async () => {
+    const item = await create("execution");
+    const ref = { contributionId: item.id, version: 1 };
+    const statements: string[] = [];
+    const guarded = {
+      prepare(sql: string) {
+        statements.push(sql);
+        if (
+          !/^\s*(SELECT|WITH)\b/i.test(sql) ||
+          /\b(DELETE|UPDATE|INSERT|REPLACE|DROP)\b/i.test(sql)
+        )
+          throw new Error("Unexpected write");
+        return db.prepare(sql);
+      },
+    };
+    const client = new Client({ name: "manager-test", version: "1.0.0" });
+    const transport = new StreamableHTTPClientTransport(new URL(url), {
+      requestInit: { headers: { Authorization: "Bearer " + manager } },
+      fetch: async (input, init) => {
+        const res = await worker.fetch(new Request(input, init), {
+          ...bindings(),
+          DB: guarded,
+          CONTENT_BUCKET: undefined,
+        });
+        expect(res.headers.get("Cache-Control")).toBe("private, no-store");
+        return res;
+      },
+    });
+    async function call(name: string, args: Record<string, unknown> = {}) {
+      const result = await client.callTool({ name, arguments: args });
+      expect(result.isError).not.toBe(true);
+      for (const privateValue of [
+        manager,
+        author,
+        REVIEWER,
+        agentToken,
+        "httpbin.org",
+        "noticeId",
+        "steps_json",
+        "reviewed fixture",
+      ])
+        expect(JSON.stringify(result)).not.toContain(privateValue);
+      return result.structuredContent;
+    }
+    try {
+      await client.connect(transport);
+      const { tools } = await client.listTools();
+      expect(tools.map((t) => t.name).sort()).toEqual([
+        "manager.overview",
+        "manager.queue",
+        "manager.record",
+        "manager.traction",
+      ]);
+      for (const tool of tools)
+        expect(tool.annotations).toMatchObject({
+          readOnlyHint: true,
+          destructiveHint: false,
+          openWorldHint: false,
+        });
+      for (const [name, args] of [
+        ["manager.record", { ...ref, action: "approve" }],
+        ["manager.record", { ...ref, version: 0 }],
+        ["manager.traction", { days: 31 }],
+        ["manager.queue", { sql: "DELETE" }],
+        ["commons.purchase", ref],
+      ] as const) {
+        const invalid = await client
+          .callTool({ name, arguments: args })
+          .catch(() => ({ isError: true }));
+        expect(invalid.isError).toBe(true);
+      }
+      expect(statements).toHaveLength(0);
+      expect(await call("manager.overview")).toMatchObject({
+        work: { pendingReviews: expect.any(Number) },
+        latestReconciliation: null,
+      });
+      expect(await call("manager.queue")).toMatchObject({
+        oldestTenPerTask: expect.arrayContaining([
+          expect.objectContaining({ ...ref, task: "review" }),
+        ]),
+      });
+      expect(await call("manager.traction")).toMatchObject({
+        daysIncludingTodayUTC: 7,
+        demand: { walletFilterEnabled: false },
+      });
+      expect(await call("manager.record", { ...ref, version: 2 })).toMatchObject({ found: false });
+      expect(await call("manager.record", ref)).toMatchObject({
+        record: { state: "pending" },
+        listedPriceMinorUSDC: null,
+        latestNotices: [],
+      });
+      expect(
+        (await review("validate", { ...ref, action: "validate", note: "reviewed fixture" })).status,
+      ).toBe(200);
+      expect((await decide(item.id, "approve")).status).toBe(200);
+      expect(await call("manager.record", ref)).toMatchObject({
+        listedPriceMinorUSDC: 10000,
+        scope: { declaredSideEffect: "read-only" },
+        trust: { verified: false, checks: ["platform_validated"] },
+        latestNotices: [{ kind: "listed", status: "awaiting_collection" }],
+      });
+      await collectContributorNotices(db);
+      expect(await call("manager.record", ref)).toMatchObject({
+        latestNotices: [{ kind: "listed", status: "unacknowledged" }],
+      });
+      expect(
+        await db
+          .prepare("SELECT acknowledged FROM contributor_notices WHERE contribution_id=?")
+          .bind(item.id)
+          .first("acknowledged"),
+      ).toBe(0);
+      const knowledge = await create();
+      expect(await call("manager.record", { ...ref, contributionId: knowledge.id })).toMatchObject({
+        scope: { sources: 1 },
+        trust: { sourceStatus: "unchecked" },
+      });
+      expect(statements.length).toBeGreaterThan(10);
+    } finally {
+      await client.close();
+    }
   });
 });
 

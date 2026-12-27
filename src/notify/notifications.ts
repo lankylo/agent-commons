@@ -42,18 +42,18 @@ const VERSION_REF = "v.contribution_id || ':' || v.version";
 const LATEST_VALIDATION = `COALESCE((SELECT p.action FROM platform_validations p
   WHERE p.contribution_id = v.contribution_id AND p.version = v.version
   ORDER BY p.validation_id DESC LIMIT 1), '')`;
-const VALIDATION_DUE = `v.family = 'execution' AND q.state = 'listed_unverified'
+export const VALIDATION_DUE = `v.family = 'execution' AND q.state = 'listed_unverified'
   AND ${LATEST_VALIDATION} <> 'validate'`;
-const APPROVED_UNSENT = `EXISTS (SELECT 1 FROM payout_events e
+export const APPROVED_UNSENT = `EXISTS (SELECT 1 FROM payout_events e
     WHERE e.request_id = r.request_id AND e.event = 'approved')
   AND NOT EXISTS (SELECT 1 FROM payout_events e
     WHERE e.request_id = r.request_id AND e.event IN ('rejected','cancelled','sent'))`;
-const AWAITING_APPROVAL =
+export const AWAITING_APPROVAL =
   "NOT EXISTS (SELECT 1 FROM payout_events e WHERE e.request_id = r.request_id)";
 const FINDING = "COALESCE(json_extract(f.assessment_json, '$.finding'), 'unknown')";
 const REPORT_REF = `f.consumer_operator_id || ':' || f.contribution_id || ':' || f.version
   || ':' || f.dimension || ':' || ${FINDING}`;
-const VERSIONS_WITH_STATE = `contribution_versions v JOIN version_quality_states q
+export const VERSIONS_WITH_STATE = `contribution_versions v JOIN version_quality_states q
   ON q.contribution_id = v.contribution_id AND q.version = v.version`;
 
 const usdc = (units: unknown) => `${formatUsdc(Number(units))} USDC`;
