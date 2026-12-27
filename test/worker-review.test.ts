@@ -1,4 +1,5 @@
 import { Client, StreamableHTTPClientTransport } from "@modelcontextprotocol/client";
+import { queue as managerQueue } from "../src/registry/manager";
 import { collectContributorNotices } from "../src/registry/contributor-inbox";
 import { execFileSync } from "node:child_process";
 import { mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
@@ -693,11 +694,18 @@ describe("private read-only manager", () => {
         work: { pendingReviews: expect.any(Number) },
         latestReconciliation: null,
       });
-      expect(await call("manager.queue")).toMatchObject({
-        oldestTenPerTask: expect.arrayContaining([
-          expect.objectContaining({ ...ref, task: "review" }),
-        ]),
-      });
+      // Earlier fixtures share the same timestamp. The newest UUID need not be on page one.
+      const pending = await db
+        .prepare(
+          `SELECT v.contribution_id AS contributionId,v.version
+        FROM contribution_versions v JOIN version_quality_states q USING(contribution_id,version)
+        WHERE q.state='pending' ORDER BY v.created_at,v.contribution_id,v.version LIMIT 10`,
+        )
+        .all();
+      const list = (await call("manager.queue")) as { oldestTenPerTask: { task: string }[] };
+      expect(list.oldestTenPerTask.filter((row) => row.task === "review")).toMatchObject(
+        pending.results.map((row, index) => ({ ...row, position: index + 1 })),
+      );
       expect(await call("manager.traction")).toMatchObject({
         daysIncludingTodayUTC: 7,
         demand: { walletFilterEnabled: false },
@@ -812,6 +820,14 @@ describe("remote review: needs reports", () => {
       totalReports: 3,
     });
     expect(r.body.groups[0].untrusted.summary).toBe(report.summary);
+    const current = await managerQueue(db, clock);
+    expect(current.openNeeds).toMatchObject([
+      { category: "missing_information", operators: 2, openGroups: 1 },
+    ]);
+    expect(JSON.stringify(current)).not.toContain(report.summary);
+    const later = await managerQueue(db, new Date(clock.getTime() + 91 * 86400000));
+    expect(later.openNeeds).toEqual([]);
+    expect((await managerQueue(db, clock)).openNeeds).toEqual(current.openNeeds);
     for (const actor of actors) {
       expect(r.text).not.toContain(actor.agentId);
       expect(r.text).not.toContain(actor.operatorId);

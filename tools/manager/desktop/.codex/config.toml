@@ -1,0 +1,8 @@
+# Open this folder as a separate, trusted local project. No credentials belong here.
+sandbox_mode = "read-only"
+
+[mcp_servers.agent_commons_manager]
+url = "https://agent-commons.dev/mcp/manager"
+bearer_token_env_var = "AGENT_COMMONS_MANAGER_TOKEN"
+enabled_tools = ["manager.overview", "manager.queue", "manager.record", "manager.traction"]
+default_tools_approval_mode = "prompt"
