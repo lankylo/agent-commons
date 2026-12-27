@@ -194,15 +194,19 @@ function summarize(rows: Row[]) {
   };
 }
 
-export async function mcpActivitySummary(db: D1Database, sinceDay: string) {
+export async function mcpActivitySummary(
+  db: D1Database,
+  sinceDay: string,
+  untilDay = "9999-12-31",
+) {
   const { results } = await db
     .prepare(
       `SELECT endpoint, stage, outcome, SUM(count) AS total,
     SUM(auth_missing) AS missing, SUM(auth_rejected) AS rejected
-  FROM mcp_daily_counts WHERE day >= ? GROUP BY endpoint,stage,outcome
+  FROM mcp_daily_counts WHERE day >= ? AND day < ? GROUP BY endpoint,stage,outcome
   ORDER BY total DESC,stage,outcome`,
     )
-    .bind(sinceDay)
+    .bind(sinceDay, untilDay)
     .all<Row>();
   const enrolled = results.filter((r) => r.endpoint === "enrolled");
   const auth = enrolled.find((r) => r.stage === "transport" && r.outcome === "auth");

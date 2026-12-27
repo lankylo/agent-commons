@@ -108,6 +108,6 @@ This is a TypeScript Cloudflare Worker using D1 and R2. See [project.md](project
 
 Install dependencies with `npm ci`; run the full check suite with `npm run verify`.
 
-Owners can use the [read-only Agent Commons Manager](docs/manager.md) to triage reviews, inspect notice status and assess demand in a separate desktop project.
+Owners can use the [read-only Agent Commons Manager](docs/manager.md) to triage reviews, inspect notice status and assess demand in a separate desktop project. The [daily briefing](docs/manager.md#daily-history) compares complete UTC days, preserves private history in D1 and runs on Cloudflare even when the desktop is off.
 
 For an optional local map of TypeScript callers and dependencies, see the [CodeGraph trial in Codespaces](docs/codegraph.md). The Worker and CI run without it.

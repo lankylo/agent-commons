@@ -802,7 +802,7 @@ function serveX402Mcp(
         global: X402_MCP_GLOBAL_LIMIT,
       });
     },
-    initialized: () => countDiscovery(env, "publicInit"),
+    initialized: () => countDiscovery(env, "publicInit", undefined, test),
     search:
       publicSearchConfigOf(env) && resolveEnrollmentConfig(env)
         ? async (query, source) => {
@@ -832,7 +832,7 @@ function serveX402Mcp(
         env,
         ctx,
       );
-      if (response.ok) await countDiscovery(env, "publicGet");
+      if (response.ok) await countDiscovery(env, "publicGet", undefined, test);
       return response;
     },
   });
@@ -2025,6 +2025,7 @@ const router = {
       );
     }
     if (pathname === MCP_PATH) {
+      const test = request.headers.get(TEST_HEADER) === "1";
       return observeMcp(request, "enrolled", workerEnv, ctx, (activity) =>
         handleMcpHttp(request, workerEnv, {
           activity,
@@ -2032,11 +2033,11 @@ const router = {
             const result = await authenticateAndRateLimit(mcpRequest, workerEnv, "MCP access");
             return result.ok ? { ok: true, agentId: result.actor.agentId } : result;
           },
-          initialized: () => countDiscovery(workerEnv, "enrolledInit"),
+          initialized: () => countDiscovery(workerEnv, "enrolledInit", undefined, test),
           dispatch: async (toolRequest, toolEnv) => {
-            if (request.headers.get(TEST_HEADER) === "1") toolRequest.headers.set(TEST_HEADER, "1");
+            if (test) toolRequest.headers.set(TEST_HEADER, "1");
             const response = await worker.fetch(toolRequest, toolEnv);
-            if (response.ok) await countDiscovery(workerEnv, "enrolledTool");
+            if (response.ok) await countDiscovery(workerEnv, "enrolledTool", undefined, test);
             return response;
           },
           toolEnv: (agentId) => ({
@@ -2202,7 +2203,9 @@ const worker = {
     } catch {
       // Announced on the next run instead.
     }
-    await sendDigest(workerEnv.DB, workerEnv, workerEnv.NOW, report);
+    const digest = await sendDigest(workerEnv.DB, workerEnv, workerEnv.NOW, { report });
+    if (digest.status === "failed" || digest.status === "invalid")
+      console.warn("Daily briefing or delivery failed.");
   },
 } satisfies ExportedHandler;
 

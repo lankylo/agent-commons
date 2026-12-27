@@ -25,6 +25,15 @@ function discoveryIncrement(db: D1Database) {
       ON CONFLICT (day, event, record_id, version) DO UPDATE SET count = count + 1`);
 }
 
+function marked(db: D1Database, day: string, event: Event | "zeroResults") {
+  return db
+    .prepare(
+      `INSERT INTO manager_marked_counts(day,event,count) VALUES (?,?,1)
+    ON CONFLICT(day,event) DO UPDATE SET count=count+1`,
+    )
+    .bind(day, event);
+}
+
 /** One best-effort batch, on the same UTC day even across midnight. Only
  * explicit requests contribute a record key or skill quote. */
 export async function countQuote(
@@ -39,6 +48,7 @@ export async function countQuote(
     const writes = [
       discoveryIncrement(db).bind(day, target ? "recordQuote" : "sampleQuote", "", 0),
     ];
+    if (test) writes.push(marked(db, day, target ? "recordQuote" : "sampleQuote"));
     if (target) {
       writes.push(demandWrite(db, day, { event: "quote", record: target }, test));
       if (skill) writes.push(skillWrite(db, day, "quotes"));
@@ -53,6 +63,7 @@ export async function countDiscovery(
   env: CounterEnv,
   event: Event,
   results?: readonly { contributionId: string; version: number }[],
+  test = false,
 ): Promise<void> {
   const db = env.DB;
   if (!db) return;
@@ -61,6 +72,10 @@ export async function countDiscovery(
     const increment = discoveryIncrement(db);
     const writes = [increment.bind(day, event, "", 0)];
     if (results?.length === 0) writes.push(increment.bind(day, "zeroResults", "", 0));
+    if (test && event !== "searchCrawler" && event !== "searchReferral") {
+      writes.push(marked(db, day, event));
+      if (results?.length === 0) writes.push(marked(db, day, "zeroResults"));
+    }
     for (const match of results ?? []) {
       writes.push(increment.bind(day, "match", match.contributionId, match.version));
     }
@@ -95,13 +110,13 @@ export function catalogSource(request: Request) {
   }
 }
 
-export async function discoverySummary(db: D1Database, sinceDay: string) {
+export async function discoverySummary(db: D1Database, sinceDay: string, untilDay = "9999-12-31") {
   const rows = await db
     .prepare(
       `SELECT event, SUM(count) AS total FROM discovery_daily_counts
-    WHERE day >= ? AND event <> 'match' GROUP BY event`,
+    WHERE day >= ? AND day < ? AND event <> 'match' GROUP BY event`,
     )
-    .bind(sinceDay)
+    .bind(sinceDay, untilDay)
     .all<{ event: Event | "zeroResults"; total: number }>();
   const counts = new Map(rows.results.map((row) => [row.event, row.total]));
   const rest = counts.get("restSearch") ?? 0;
@@ -118,15 +133,15 @@ export async function discoverySummary(db: D1Database, sinceDay: string) {
         WHERE prior.operator_id = p.operator_id AND prior.purchase_entry_id <> p.purchase_entry_id
           AND prior.granted_at <= p.granted_at
       ) THEN operator_id END) AS repeatBuyers
-    FROM purchase_entitlements p WHERE granted_at >= ?`,
+    FROM purchase_entitlements p WHERE granted_at >= ? AND granted_at < ?`,
     )
-    .bind(sinceDay + "T00:00:00.000Z")
+    .bind(sinceDay + "T00:00:00", untilDay + "T00:00:00")
     .first<{ purchases: number; buyers: number; repeatBuyers: number }>();
   return {
     sinceDay,
     publicSearches: { total: rest + mcp, rest, mcp, zeroResults: counts.get("zeroResults") ?? 0 },
     mcp: {
-      activation: await mcpActivitySummary(db, sinceDay).catch(() => null),
+      activation: await mcpActivitySummary(db, sinceDay, untilDay).catch(() => null),
       publicInitializations: counts.get("publicInit") ?? 0,
       enrolledInitializations: counts.get("enrolledInit") ?? 0,
       successfulTools: enrolled + mcp + paidReads,

@@ -422,3 +422,7 @@ Sequence numbers stay internal. Each recipient uses an opaque notice ID to page 
 The history follows the underlying contribution and ledger records. The 90-day expiry of needs
 reports does not apply to this channel. No trigger writes to a payment or review table.
 See the [API](api.md#private-contributor-inbox) and [deployment steps](contributor-rollout.md).
+
+## Private Manager reporting (migration 0037)
+
+`manager_days` stores one aggregate JSON snapshot per UTC day and a separate Telegram delivery state. Updates to the observed day, timestamp and snapshot are blocked. No historical queue data is backfilled. `manager_marked_counts` stores the subset of discovery events explicitly marked as tests, keyed by day and event. `manager_events` records short owner-supplied decision and deployment labels, unique by kind and label. These tables have no automatic expiry. They contain no copied contribution bodies, credentials, wallet lists or individual traffic logs. See [daily history](manager.md#daily-history).

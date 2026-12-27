@@ -6,14 +6,21 @@
  *   activity (external verifications, outcome and accuracy reports, payout requests, deposits, new
  *   operators, needs reports). Items are recorded in `notifications_sent` only after delivery, so a
  *   failed delivery is retried on the next run.
- * - The daily cron sends a summary: activity since the previous UTC day, what is still waiting for
+ * - The daily cron sends a summary: activity during the previous UTC day, what is still waiting for
  *   the owner, and the reconciliation result.
  *
  * On the very first run, existing activity is recorded without being announced; work waiting for
  * the owner is always announced. Messages carry public IDs, titles, amounts and wallet addresses
  * only: never credentials, content or feedback text.
  */
-import { discoverySummary } from "../registry/discovery-usage";
+import {
+  VALIDATION_DUE,
+  VERSIONS_WITH_STATE,
+  AWAITING_APPROVAL,
+  APPROVED_UNSENT,
+} from "../registry/workload";
+import type { discoverySummary } from "../registry/discovery-usage";
+import { buildDay, history, saveDay, type Snapshot } from "../registry/manager-history";
 import { formatUsdc } from "../enrollment/spending";
 import type { ReconciliationReport } from "../payments/reconcile";
 import { clip, MAX_MESSAGE_CHARS, telegramOf, type NotifyEnv } from "./telegram";
@@ -39,23 +46,9 @@ const LINE_CHARS = 300;
 const notSent = (kind: string, ref: string) =>
   `NOT EXISTS (SELECT 1 FROM notifications_sent n WHERE n.kind = '${kind}' AND n.ref = ${ref})`;
 const VERSION_REF = "v.contribution_id || ':' || v.version";
-const LATEST_VALIDATION = `COALESCE((SELECT p.action FROM platform_validations p
-  WHERE p.contribution_id = v.contribution_id AND p.version = v.version
-  ORDER BY p.validation_id DESC LIMIT 1), '')`;
-export const VALIDATION_DUE = `v.family = 'execution' AND q.state = 'listed_unverified'
-  AND ${LATEST_VALIDATION} <> 'validate'`;
-export const APPROVED_UNSENT = `EXISTS (SELECT 1 FROM payout_events e
-    WHERE e.request_id = r.request_id AND e.event = 'approved')
-  AND NOT EXISTS (SELECT 1 FROM payout_events e
-    WHERE e.request_id = r.request_id AND e.event IN ('rejected','cancelled','sent'))`;
-export const AWAITING_APPROVAL =
-  "NOT EXISTS (SELECT 1 FROM payout_events e WHERE e.request_id = r.request_id)";
 const FINDING = "COALESCE(json_extract(f.assessment_json, '$.finding'), 'unknown')";
 const REPORT_REF = `f.consumer_operator_id || ':' || f.contribution_id || ':' || f.version
   || ':' || f.dimension || ':' || ${FINDING}`;
-export const VERSIONS_WITH_STATE = `contribution_versions v JOIN version_quality_states q
-  ON q.contribution_id = v.contribution_id AND q.version = v.version`;
-
 const usdc = (units: unknown) => `${formatUsdc(Number(units))} USDC`;
 
 /** In the order the sections appear: the owner's work first. */
@@ -226,11 +219,6 @@ export async function notifyNew(
   return { status: items > 0 ? "sent" : first ? "baseline" : "nothing", items };
 }
 
-async function count(db: D1Database, sql: string, ...params: unknown[]): Promise<number> {
-  const statement = db.prepare(sql).bind(...params);
-  return Number((await statement.first<{ n: number }>())?.n ?? 0);
-}
-
 function activationLines(
   activation: Awaited<ReturnType<typeof discoverySummary>>["mcp"]["activation"],
 ) {
@@ -270,107 +258,56 @@ function activationLines(
   });
 }
 
-/** The daily summary; sent once per daily run. */
-export async function dailyDigest(
-  db: D1Database,
-  now: () => Date,
+type Trend = Awaited<ReturnType<typeof history>>;
+function trendLine(trend: Trend | null) {
+  if (!trend) return "Weekly history unavailable";
+  const a = trend.current,
+    b = trend.previous;
+  if (!a.totals || !b.totals)
+    return `Weekly comparison needs 14 days. Coverage this week ${a.coveredDays}/7, previous ${b.coveredDays}/7`;
+  const lines = [`Purchases ${a.totals.purchases} vs ${b.totals.purchases}`];
+  for (const [key, label] of [
+    ["filteredSearches", "Unmarked searches"],
+    ["nonSamplePurchases", "Filtered non-sample purchases"],
+  ] as const) {
+    if (trend.delta?.[key] != null) lines.push(`${label} ${a.totals[key]} vs ${b.totals[key]}`);
+  }
+  return lines.join(", ");
+}
+
+function recommendations(s: Snapshot, scheduled: boolean) {
+  const actions: string[] = [];
+  const { work: w, filtered: f } = s;
+  if (scheduled && !s.reconciliation) actions.push("Check the missing reconciliation run.");
+  if (s.reconciliation && !s.reconciliation.ok)
+    actions.push("Investigate reconciliation alerts first.");
+  if (w.payoutsToSend) actions.push(`Review ${w.payoutsToSend} approved payout requests.`);
+  if (w.pendingReviews) actions.push(`Inspect ${w.pendingReviews} pending contribution versions.`);
+  if (w.sourceIssues) actions.push(`Inspect ${w.sourceIssues} Knowledge source issues.`);
+  if (w.platformTestsDue) actions.push(`Review ${w.platformTestsDue} outstanding platform tests.`);
+  if (w.openNeedGroups) actions.push(`Assess ${w.openNeedGroups} open needs groups.`);
+  if (!f || !s.discovery?.mcp.activation)
+    actions.push("Check missing reporting data before drawing conclusions.");
+  const rejected = s.discovery?.mcp.activation?.enrolled.authentication.rejected;
+  if (rejected)
+    actions.push(`Check enrolled access for ${rejected} requests rejected with a header present.`);
+  if (f?.testCoverageEstablished && f.emptySearches)
+    actions.push(`Inspect demand topics for ${f.emptySearches} unmarked empty searches.`);
+  return actions.length ? actions.slice(0, 3) : ["No owner action flagged."];
+}
+
+function briefing(
+  s: Snapshot,
+  trend: Trend | null,
+  scheduled: boolean,
   report?: ReconciliationReport,
-): Promise<string> {
-  const day = new Date(now().getTime() - 86_400_000).toISOString().slice(0, 10);
-  const since = `${day}T00:00:00.000Z`;
-
-  const usage = new Map(
-    (
-      await db
-        .prepare(
-          `SELECT operation, SUM(count) AS n FROM usage_daily_counts WHERE day >= ?
-           GROUP BY operation`,
-        )
-        .bind(day)
-        .all<{ operation: string; n: number }>()
-    ).results.map((r): [string, number] => [r.operation, Number(r.n)]),
-  );
-  const ledger = new Map(
-    (
-      await db
-        .prepare(
-          `SELECT entry_type, COUNT(*) AS n, COALESCE(SUM(amount_minor), 0) AS total
-           FROM ledger_entries WHERE created_at >= ? GROUP BY entry_type`,
-        )
-        .bind(since)
-        .all<{ entry_type: string; n: number; total: number }>()
-    ).results.map((r): [string, { n: number; total: number }] => [
-      r.entry_type,
-      { n: Number(r.n), total: Number(r.total) },
-    ]),
-  );
-  const of = (type: string) => ledger.get(type) ?? { n: 0, total: 0 };
-
-  const newOperators = await count(
-    db,
-    "SELECT COUNT(*) AS n FROM wallet_accounts WHERE enrolled_at >= ?",
-    since,
-  );
-  const newVersions = await count(
-    db,
-    "SELECT COUNT(*) AS n FROM contribution_versions WHERE created_at >= ?",
-    since,
-  );
-  const reviews = await count(
-    db,
-    "SELECT COUNT(*) AS n FROM version_quality_states WHERE state = 'pending'",
-  );
-  const validations = await count(
-    db,
-    `SELECT COUNT(*) AS n FROM ${VERSIONS_WITH_STATE} WHERE ${VALIDATION_DUE}`,
-  );
-  const toSend = await db
-    .prepare(
-      `SELECT COUNT(*) AS n, COALESCE(SUM(r.amount_minor), 0) AS total
-       FROM payout_requests r WHERE ${APPROVED_UNSENT}`,
-    )
-    .first<{ n: number; total: number }>();
-  const awaiting = await count(
-    db,
-    `SELECT COUNT(*) AS n FROM payout_requests r WHERE ${AWAITING_APPROVAL}`,
-  );
-
-  const activity = [
-    `Searches ${usage.get("search") ?? 0}, retrievals ${usage.get("retrieval") ?? 0}`,
-    `Purchases ${of("purchase").n} (${usdc(of("purchase").total)})`,
-    `Contributor earnings ${usdc(of("contribution_revenue_share").total)}, verification rewards ${usdc(of("task_earning").total)}`,
-    `Deposits ${usdc(of("operator_funding").total)}, payouts sent ${usdc(of("withdrawal").total)}`,
-    `Refunds ${of("refund").n}, reversals ${of("reversal").n}`,
-    `New operators ${newOperators}, new contribution versions ${newVersions}`,
-  ];
-  // A reporting failure must never suppress financial or reconciliation alerts.
-  const discovery = await discoverySummary(db, day).catch(() => null);
-  const signals = discovery
-    ? [
-        `Public searches ${discovery.publicSearches.total} (MCP ${discovery.publicSearches.mcp}, empty ${discovery.publicSearches.zeroResults})`,
-        `MCP initializations ${discovery.mcp.publicInitializations + discovery.mcp.enrolledInitializations}, successful tool calls ${discovery.mcp.successfulTools}`,
-        `x402 quotes by record ${discovery.quotes.record}, sample probes ${discovery.quotes.sample}`,
-        `Buyers ${discovery.buyers}, repeat buyers ${discovery.repeatBuyers}`,
-        `Catalog search referrals ${discovery.catalog.searchReferrals}, search crawlers ${discovery.catalog.searchCrawlers}`,
-      ]
-    : ["Discovery counts unavailable"];
-  const waiting = [
-    `Reviews ${reviews}, validations ${validations}`,
-    `Payouts to send ${Number(toSend?.n ?? 0)} (${usdc(toSend?.total ?? 0)})`,
-    `Payouts awaiting operator approval ${awaiting}`,
-  ];
+) {
+  const { gross: g, work: w, discovery, filtered: f } = s;
   const parts = [
     "Agent Commons: daily summary",
-    section(`Activity since ${day} (UTC)`, activity, false),
-    section("Discovery (includes bots)", signals, false),
-    section(
-      "MCP activity (includes bots, excludes marked tests)",
-      activationLines(discovery?.mcp.activation ?? null),
-      false,
-    ),
-    section("Waiting for you", waiting, false),
+    `Activity for ${s.day} (UTC)\nObserved queues at ${s.capturedAt}`,
   ];
-  if (report) {
+  if (report)
     parts.push(
       report.ok
         ? "Reconciliation: ok"
@@ -379,23 +316,121 @@ export async function dailyDigest(
             report.alerts.map((a) => `${a.severity} ${a.code}: ${a.message}`),
           ),
     );
-  }
+  else
+    parts.push(
+      scheduled ? "Reconciliation unavailable" : "Manual preview. Reconciliation not run.",
+    );
+  parts.push(
+    section("Owner priorities", recommendations(s, scheduled), false),
+    section(
+      "Activity and ledger (gross)",
+      [
+        `Searches ${g.searches}, retrievals ${g.retrievals}`,
+        `Purchases ${g.purchases} (${usdc(g.grossMinor)})`,
+        `Contributor earnings ${usdc(g.contributorEarningsMinor)}, verification rewards ${usdc(g.verificationRewardsMinor)}`,
+        `Deposits ${usdc(g.depositsMinor)}, payouts sent ${usdc(g.payoutsSentMinor)}`,
+        `Refunds ${g.refunds}, reversals ${g.reversals}`,
+        `New operators ${g.newOperators}, new contribution versions ${g.newVersions}`,
+        `Non-seed versions ${g.nonSeedVersions} from ${g.nonSeedContributors} operators`,
+      ],
+      false,
+    ),
+    section(
+      "Waiting for you",
+      [
+        `Reviews ${w.pendingReviews}, validations ${w.platformTestsDue}`,
+        `Payouts to send ${w.payoutsToSend} (${usdc(w.payoutsMinor)})`,
+        `Payouts awaiting operator approval ${w.payoutApprovals}`,
+        `Notices awaiting collection ${w.awaitingCollection}. Unacknowledged by seed accounts ${w.seedUnacknowledged}, others ${w.otherUnacknowledged}`,
+      ],
+      false,
+    ),
+    section(
+      "Filtered activity (can include bots)",
+      f
+        ? [
+            ...(f.testCoverageEstablished
+              ? []
+              : ["First snapshot. Test markers may cover only part of the day."]),
+            `Unmarked searches ${f.publicSearches} (empty ${f.emptySearches}), tool calls ${f.successfulTools}, record quotes ${f.recordQuotes}, sample probes ${f.sampleProbes}`,
+            `Active purchases ${f.purchases} by ${f.buyers} buyers at day end (sample ${f.samplePurchases}, other ${f.nonSamplePurchases})`,
+            `Internal sales excluded ${f.excludedPurchases}. Seed buyers excluded. Wallet filter ${f.walletFilterEnabled ? "on" : "off"}`,
+          ]
+        : ["Filtered counts unavailable"],
+      false,
+    ),
+    section("Last 7 days vs prior 7", [trendLine(trend)], false),
+    section(
+      "Discovery (gross, includes bots)",
+      discovery
+        ? [
+            `Public searches ${discovery.publicSearches.total} (MCP ${discovery.publicSearches.mcp}, empty ${discovery.publicSearches.zeroResults})`,
+            `MCP initializations ${discovery.mcp.publicInitializations + discovery.mcp.enrolledInitializations}, successful tool calls ${discovery.mcp.successfulTools}`,
+            `x402 quotes by record ${discovery.quotes.record}, sample probes ${discovery.quotes.sample}`,
+            `Buyers ${discovery.buyers}, repeat buyers ${discovery.repeatBuyers}`,
+            `Catalog search referrals ${discovery.catalog.searchReferrals}, search crawlers ${discovery.catalog.searchCrawlers}`,
+          ]
+        : ["Discovery counts unavailable"],
+      false,
+    ),
+    section(
+      "MCP activity (includes bots, excludes marked tests)",
+      activationLines(discovery?.mcp.activation ?? null),
+      false,
+    ),
+  );
   return clip(parts.join("\n\n"), MAX_MESSAGE_CHARS);
 }
 
-/** Sends the daily summary; never throws. */
+// A reviewer can request a preview without claiming the scheduled delivery or
+// rewriting historical observations. Persist scheduled reports even with Telegram off.
 export async function sendDigest(
   db: D1Database,
-  env: NotifyEnv,
+  env: NotifyEnv & { readonly INTERNAL_TEST_WALLETS?: string },
   now: () => Date = () => new Date(),
-  report?: ReconciliationReport,
+  scheduled?: { report?: ReconciliationReport },
 ): Promise<NotifyResult> {
   const config = telegramOf(env);
-  if (config.mode !== "on") return { status: config.mode, items: 0 };
+  const at = now();
+  const failed = { status: "failed", items: 0 } as const;
+  let snapshot: Snapshot;
+  let stored = false;
   try {
-    const ok = await config.send(await dailyDigest(db, now, report));
-    return { status: ok ? "sent" : "failed", items: 0 };
+    snapshot = await buildDay(db, at, env.INTERNAL_TEST_WALLETS, scheduled?.report);
   } catch {
-    return { status: "failed", items: 0 };
+    if (config.mode === "on" && scheduled) {
+      const status = scheduled.report?.ok
+        ? "ok"
+        : scheduled.report?.alerts.map((a) => a.code).join(", ") || "unavailable";
+      await config
+        .send(`Agent Commons: daily data unavailable. Reconciliation: ${status}`)
+        .catch(() => false);
+    }
+    return failed;
   }
+  if (scheduled) {
+    try {
+      stored = await saveDay(db, snapshot, config.mode);
+      if (!stored) return { status: "nothing", items: 0 };
+    } catch {
+      // History storage failure must not suppress a financial alert.
+      console.warn("Daily history write failed.");
+    }
+  }
+  if (config.mode !== "on") return { status: config.mode, items: 0 };
+  const trend = await history(db, at, 7).catch(() => null);
+  const warning = scheduled && !stored ? "History unavailable. Snapshot not confirmed.\n" : "";
+  const text = warning + briefing(snapshot, trend, !!scheduled, scheduled?.report);
+  const ok = await config.send(clip(text, MAX_MESSAGE_CHARS)).catch(() => false);
+  if (stored) {
+    try {
+      await db
+        .prepare("UPDATE manager_days SET delivery=? WHERE day=? AND delivery='sending'")
+        .bind(ok ? "sent" : "failed", snapshot.day)
+        .run();
+    } catch {
+      return failed;
+    }
+  }
+  return ok ? { status: "sent", items: 0 } : failed;
 }

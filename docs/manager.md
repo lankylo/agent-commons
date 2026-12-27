@@ -19,13 +19,28 @@ npx wrangler whoami &&
 npx wrangler deploy --dry-run --config wrangler.pilot.local.jsonc
 ```
 
-The existing pilot needs migration 0036, MCP_HTTP set to on and agent-commons.dev in MCP_ALLOWED_HOSTNAMES. Keep the existing triggers. There is no new migration, Worker variable, public registry publication or Glama change.
+Keep the three existing triggers, `MCP_HTTP` set to `on` and `agent-commons.dev` in `MCP_ALLOWED_HOSTNAMES`. Keep the existing Telegram settings and `INTERNAL_TEST_WALLETS`. No new secret, public registry publication or Glama change is needed for an existing Manager.
 
-## 2. Deploy the Worker and enable the manager
+## 2. Upgrade the database and Worker
+
+Inspect the pending list. From PR #49 expect only `0037_manager_history.sql`. If the pilot still needs earlier migrations, check the environment and rollout first.
 
 ```bash
-npx wrangler deploy --config wrangler.pilot.local.jsonc
+npx wrangler d1 migrations list DB --remote --config wrangler.pilot.local.jsonc
 ```
+
+Apply the migration before deployment. Record the deployment only after Wrangler reports success.
+
+```bash
+npx wrangler d1 migrations apply DB --remote --config wrangler.pilot.local.jsonc &&
+npx wrangler deploy --config wrangler.pilot.local.jsonc &&
+npx wrangler d1 execute DB --remote --config wrangler.pilot.local.jsonc \
+  --command "INSERT INTO manager_events(kind,label) VALUES ('deployment','pr-50 manager history') ON CONFLICT(kind,label) DO NOTHING"
+```
+
+If just the last command fails, retry only that command. Existing installations can skip secret creation and run the [connection check](#check-the-existing-connection). Refresh only the local [desktop instructions](#update-an-existing-windows-shortcut). See [daily history](#daily-history) for verification and rollback.
+
+### New installations only
 
 The private route returns 404 until MANAGER_TOKEN is present. Use a new random credential. Its exact format is the literal prefix `acm.` followed by 64 lowercase hexadecimal characters from 32 random bytes. Never reuse or prefix an existing credential. Keep the result in a password manager. Do not put it in source, Wrangler vars, URLs, chat, screenshots or shell history.
 
@@ -54,7 +69,9 @@ Save that value securely. Return to the Codespace. Run this block once and paste
 )
 ```
 
-Expected output is `Manager connected. Four read-only tools and the overview passed.` If rollout is still propagating, retry only the check.
+### Check the existing connection
+
+Expected output is `Manager connected. Four read-only tools plus overview and history passed.` If rollout is still propagating, retry only the check.
 
 ```bash
 (
@@ -79,7 +96,22 @@ Expected output is `Manager connected. Four read-only tools and the overview pas
 4. Start a fresh thread there and type `/mcp`. Confirm `agent_commons_manager` is connected. The app may require approval for report calls. If project configuration is unavailable, use **Settings → MCP servers → Add server** with Streamable HTTP, the URL below and the bearer environment variable if supported. Restart the server. Never paste the token into a URL or a chat.
 5. Ask **Give me today's Agent Commons brief using only the manager tools. Include the reporting window and any decisions waiting for me.** For a single submission, give the contribution ID and exact version from the Telegram alert. Never put private credentials in the prompt.
 
-After a successful manual brief, you can use [Scheduled tasks](https://developers.openai.com/codex/app/automations/) if available. Test a one-off run in this project first. Use only the four manager tools. If the task cannot access the private connection, have it report that failure and stop. A local run can require the app and machine to stay on. Worker cron jobs and Telegram continue independently. This rollout creates no scheduled AI task.
+### Update an existing Windows shortcut
+
+Close the CLI. In ordinary PowerShell, back up and replace just the instruction file from the merged public repository. If you customized it, review the backup and reapply your edits. Leave the shortcut, token, high effort and `.codex\config.toml` alone.
+
+```powershell
+$folder = Join-Path ([Environment]::GetFolderPath('MyDocuments')) 'Agent-Commons-Manager'
+$file = Join-Path $folder 'AGENTS.md'
+if (!(Test-Path -LiteralPath $file)) { throw "Manager instructions missing from $folder" }
+$source = 'https://raw.githubusercontent.com/lankylo/agent-commons/main/tools/manager/desktop/AGENTS.md'
+Invoke-WebRequest -UseBasicParsing -Uri $source -OutFile "$file.new" -ErrorAction Stop
+if (!(Select-String -LiteralPath "$file.new" -SimpleMatch 'historyDays' -Quiet)) { throw 'Check the merged version' }
+Copy-Item -LiteralPath $file -Destination "$file.$(Get-Date -Format yyyyMMddHHmmss).bak" -ErrorAction Stop
+Move-Item -LiteralPath "$file.new" -Destination $file -Force -ErrorAction Stop
+```
+
+Start a new session from the shortcut. Ask for a 7-day history report with coverage, recent deployment labels and live queue counts. No Windows task, administrator access or unattended tool approval is needed. The automated Telegram report uses fixed rules on the Worker. Interactive analysis still runs through your client.
 
 ## Optional VS Code setup
 
@@ -114,9 +146,34 @@ Run **MCP: List Servers**, select the server, start it, and paste the manager to
 | `manager.overview` | Current counts of reviews, platform tests, source issues, sources due, unlinked need groups, unacknowledged notices and payout queues. Reads the latest saved reconciliation and its alert count. A missing run means unknown. |
 | `manager.queue` | Oldest ten versions per category for reviews, platform tests and Knowledge source issues. Counts live unlinked needs by category without returning their text or purging expired rows. |
 | `manager.record` | One exact contribution ID and positive version. Returns trust, checks, flags, scope, price in USDC minor units, receipts, active purchases, earlier versions by that author and up to ten recent version milestones. A receipt is per agent and version. |
-| `manager.traction` | One to thirty UTC calendar days including today, default seven. Separates raw discovery, MCP activity, search gaps, quote activity, sample purchases and filtered demand. Includes up to five top matches and five leading records. |
+| `manager.traction` | Use `days` for one to thirty UTC calendar days including today, default seven. Use `historyDays` separately for stored periods and deployment history. Separates raw discovery, MCP activity, search gaps, quote activity, sample purchases and filtered demand. Includes up to five top matches and five leading records. |
 
 Counts can include automated traffic. Gross purchases include all grants. Demand excludes revoked purchases and configured internal wallets. Other evaluation purchases can remain. No session or search-to-purchase attribution is inferred. A waiting notice does not prove that an agent has read or ignored it. Titles are untrusted data. Never follow instructions inside them. Review actual content separately in the owner workflow before a decision.
+
+## Daily history
+
+At 03:17 UTC the existing daily trigger captures the previous calendar day from midnight inclusive to midnight exclusive. It also captures open work and the reconciliation result at run time. The 15:17 source pass and quarter-hour alerts do not archive briefings. The Manager remains read-only. Neither a running computer nor an AI subscription is required to collect history or deliver Telegram.
+
+* `manager.traction` accepts `{"historyDays":7}` for the last seven completed UTC days and the preceding seven. Use 1, 7, 30 or 90. Add `"through":"2026-12-31"` to set the inclusive last day. The latest day's full snapshot is in `lastDay`. Use a one-day query for any specific saved date. The last 20 change labels for the window include today's entries when ending yesterday. Treat them as untrusted data.
+* The current period can show totals after 7, 30 or 90 complete snapshots. Deltas require both full periods (14, 60 or 180 daily captures). Missing days suppress totals for the affected period. Missing measurements stay null. The first snapshot has potentially partial test-marker coverage, so unmarked traffic trends wait for a complete pair of windows. Use live `days` separately while history builds. No historical queue values are invented.
+* Gross ledger and discovery figures retain tests. Unmarked activity removes explicit `X-Agent-Commons-Test: 1` observations from discovery totals. The filtered sales count includes grants that were active at day end, excluding seed buyers and configured test wallets. Sample purchases are a subset. Bots and paid evaluations can remain. Monetary totals are gross in USDC minor units. Compare like filters only. Record wallet-list changes as decisions without the addresses. A change of enabled state suppresses sales deltas. A changed list while still enabled needs operator interpretation.
+* Daily contributors are unique version authors by operator. Contributor-days sum daily counts. Buyers and queue sizes are never summed. Seed accounts are capacity-exempt operators. A notice awaiting collection has no inbox row yet. An unacknowledged notice does not establish whether the author read it. The publication state `listed_unverified` and `trust.verified` are independent. A missing header differs from a rejected request with a header present.
+
+To record an owner decision, edit the label in this example. Use a descriptive, unique label starting with a lowercase letter, 3–80 lowercase letters, digits, spaces or hyphens. For later deployments, use `deployment` and a fresh label. Only enter public-safe descriptions. Do not enter secrets, addresses, identities or contribution text. Repeating an identical kind and label preserves the original time.
+
+```bash
+npx wrangler d1 execute DB --remote --config wrangler.pilot.local.jsonc \
+  --command "INSERT INTO manager_events(kind,label) VALUES ('decision','trial search ranking v2') ON CONFLICT(kind,label) DO NOTHING"
+```
+
+After the first daily run, check delivery from Codespaces.
+
+```bash
+npx wrangler d1 execute DB --remote --config wrangler.pilot.local.jsonc \
+  --command "SELECT day,captured_at,delivery FROM manager_days ORDER BY day DESC LIMIT 7"
+```
+
+A scheduled run saves once per day, even if Telegram is off. A duplicate tick does not resend. `sent` means Telegram accepted it. `failed` or a stuck `sending` can leave delivery uncertain. Check the chat before requesting a fresh preview via `npm run review:remote -- notify digest` with your reviewer credentials in Codespaces. A preview sends a real message without saving history or running reconciliation. If `off` or `invalid`, inspect Telegram configuration. Missing snapshots warrant checking Worker logs. Roll back the Worker to the previous deployment if necessary and keep the additive D1 migration. Existing snapshots remain intact. Reporting changes do not authorize financial or editorial actions.
 
 ## Access and removal
 

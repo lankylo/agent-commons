@@ -38,6 +38,19 @@ export async function checkManager(token, send = fetch) {
       !Number.isInteger(result.structuredContent?.work?.pendingReviews)
     )
       throw new Error("Overview unavailable");
+    const history = await client.callTool({
+      name: "manager.traction",
+      arguments: { historyDays: 7 },
+    });
+    const current = history.structuredContent?.current;
+    if (
+      history.isError ||
+      history.structuredContent?.days !== 7 ||
+      !Number.isInteger(current?.coveredDays) ||
+      current.coveredDays < 0 ||
+      current.coveredDays > 7
+    )
+      throw new Error("Daily history unavailable");
   } finally {
     await client.close();
   }
@@ -46,7 +59,7 @@ export async function checkManager(token, send = fetch) {
 if (import.meta.main) {
   try {
     await checkManager(process.env.AGENT_COMMONS_MANAGER_TOKEN);
-    console.log("Manager connected. Four read-only tools and the overview passed.");
+    console.log("Manager connected. Four read-only tools plus overview and history passed.");
   } catch {
     console.error(
       "Manager check failed. Check deployment, MCP host, manager secret and connectivity. Keep secrets private.",
