@@ -751,8 +751,47 @@ it("surfaces private matches in enrolled MCP calls and supports acknowledgement"
     expect(posted.status).toBe(202);
     const group = (await new NeedsIntake(db, { now: () => clock }).review()).groups[0]!;
     await linkNeed(db, group.fingerprint, { id, version: 1 }, "test-reviewer", clock);
+    await worker.scheduled({ cron: "*/15 * * * *" }, bindings);
+    expect(structured(result)).toMatchObject({ updates: { input: { channel: "contributions" } } });
     const args = { query: "fixture", maxUtf8Bytes: 8000 };
     const search = structured(await call(client, "commons.search", args));
+    const headers = { Authorization: "Bearer " + actor.token };
+    const raw = await post(
+      {
+        jsonrpc: "2.0",
+        id: 3,
+        method: "tools/call",
+        params: { name: "commons.inbox", arguments: { channel: "contributions" } },
+      },
+      headers,
+      bindings,
+    );
+    expect(raw.headers.get("Cache-Control")).toBe("private, no-store");
+    expect(await raw.text()).toContain("contributor-inbox/v1");
+    const editorial = search.contributorNotification as Payload;
+    expect(editorial).toMatchObject({ kind: "listed", contributionId: id });
+    const sibling = await createAgent();
+    const other = await connect(sibling.token, bindings);
+    try {
+      const empty = structured(
+        await call(other, "commons.inbox", {
+          channel: "contributions",
+          acknowledge: editorial.noticeId,
+        }),
+      );
+      expect(empty.notices).toEqual([]);
+    } finally {
+      await other.close();
+    }
+    const page = structured(await call(client, "commons.inbox", { channel: "contributions" }));
+    expect(page.notices).toMatchObject([{ noticeId: editorial.noticeId, acknowledged: false }]);
+    await call(client, "commons.inbox", {
+      channel: "contributions",
+      acknowledge: editorial.noticeId,
+    });
+    const again = structured(await call(client, "commons.search", args));
+    expect(again).not.toHaveProperty("contributorNotification");
+    expect(again).toHaveProperty("needsNotification");
     const notice = search.needsNotification as Payload;
     expect(notice).toMatchObject({ contributionId: id, version: 1 });
     const response = structured(

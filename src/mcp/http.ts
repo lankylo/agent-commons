@@ -195,7 +195,10 @@ export async function handleMcpHttp(
     if (response.ok && (message as { method?: unknown }).method === "notifications/initialized") {
       await deps.initialized?.();
     }
-    return response;
+    // Tool replies can include private, per-agent notices even on a search.
+    const privateResponse = new Response(response.body, response);
+    privateResponse.headers.set("Cache-Control", "private, no-store");
+    return privateResponse;
   } catch {
     return jsonRpcError(500, -32603, "Internal error.");
   } finally {

@@ -33,8 +33,9 @@
     },
   ],
   // Knowledge source re-checks: off until a cron trigger is added in the git-ignored local copy,
-  // for example "triggers": { "crons": ["17 3 * * *"] }. Each run checks at most 15 sources that
-  // are due (7 days after their latest check), so a daily trigger re-checks every source weekly.
+  // for example "triggers": { "crons": ["17 3 * * *", "17 15 * * *", "*/15 * * * *"] }.
+  // The 03:17 UTC daily job and 15:17 UTC source-only job each check up to 15 due sources.
+  // The 15-minute job also collects private contributor notices with NEEDS_INTAKE=on.
   // Purchases: absent or "PAYMENTS": "off" disables them and every record stays free. "sandbox"
   // turns on the USDC prices (0.01 Knowledge, 0.05 verified Execution) with a test provider that
   // moves no money. "live" turns them on, paid only from agents' USDC balances (needs DEPOSITS).

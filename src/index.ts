@@ -93,6 +93,7 @@ import { handlePublicSearch, PUBLIC_SEARCH_PATH, publicSearchConfigOf } from "./
 import { handleOnboarding, withOnboardingHint } from "./onboarding/document";
 import { observe, TEST_HEADER } from "./registry/demand";
 import { handleSellerFile, type SellerEnv } from "./onboarding/sellers";
+import { ContributorInbox, collectContributorNotices } from "./registry/contributor-inbox";
 import { NeedsInbox } from "./registry/needs-inbox";
 import { resolvePilotMode } from "./pilot/mode";
 
@@ -218,7 +219,7 @@ async function authenticateAndRateLimit(
     | "Contribution"
     | "Feedback"
     | "Needs intake"
-    | "Needs inbox"
+    | "Agent inbox"
     | "Preview"
     | "Purchase"
     | "Account"
@@ -1720,6 +1721,15 @@ async function handleContribute(request: Request, env: WorkerEnv): Promise<Respo
     const created = result.contribution;
     return await agentReply(env, authorization.actor, {
       schemaVersion: "contribution-created/v1",
+      ...(env.NEEDS_INTAKE === "on"
+        ? {
+            updates: {
+              path: "/v1/commons/inbox",
+              input: { channel: "contributions" },
+              pollAfterSeconds: 900,
+            },
+          }
+        : {}),
       contribution: {
         contributionId: created.id,
         version: created.version,
@@ -1820,27 +1830,31 @@ async function agentReply(
   body: object,
   init?: ResponseInit,
 ) {
-  if (actor && env.DB && env.NEEDS_INTAKE === "on") {
-    try {
-      const inbox = new NeedsInbox(env.DB, actor.agentId, env.NOW?.() ?? new Date(), pricesOf(env));
-      const needsNotification = await inbox.notification();
-      if (needsNotification) {
-        const headers = new Headers(init?.headers);
-        headers.set("Cache-Control", "private, no-store");
-        const response = Response.json({ ...body, needsNotification }, { ...init, headers });
-        await inbox.markIncluded([needsNotification.noticeId]);
-        return response;
-      }
-    } catch {
-      // An optional notice must never turn a successful operation into a retry.
-    }
-  }
-  return Response.json(body, init);
+  if (!actor || !env.DB || env.NEEDS_INTAKE !== "on") return Response.json(body, init);
+  const inbox = new NeedsInbox(env.DB, actor.agentId, env.NOW?.() ?? new Date(), pricesOf(env));
+  // Keep optional channels independent. Failure to read a notice must never cause a payment retry.
+  const [needsNotification, contributorNotification] = await Promise.all([
+    inbox.notification().catch(() => null),
+    new ContributorInbox(env.DB, actor.agentId).notification().catch(() => null),
+  ]);
+  if (!needsNotification && !contributorNotification) return Response.json(body, init);
+  const headers = new Headers(init?.headers);
+  headers.set("Cache-Control", "private, no-store");
+  const response = Response.json(
+    {
+      ...body,
+      ...(needsNotification ? { needsNotification } : {}),
+      ...(contributorNotification ? { contributorNotification } : {}),
+    },
+    { ...init, headers },
+  );
+  if (needsNotification) await inbox.markIncluded([needsNotification.noticeId]).catch(() => {});
+  return response;
 }
 
 async function handleInbox(request: Request, env: WorkerEnv): Promise<Response> {
   try {
-    const auth = await authenticateAndRateLimit(request, env, "Needs inbox");
+    const auth = await authenticateAndRateLimit(request, env, "Agent inbox");
     if (!auth.ok) return auth.response;
     if (!env.DB) return httpError(500, "internal_error", "Inbox is unavailable.");
     const text = await readBoundedText(request, 1024);
@@ -1855,20 +1869,25 @@ async function handleInbox(request: Request, env: WorkerEnv): Promise<Response> 
       !input ||
       typeof input !== "object" ||
       Array.isArray(input) ||
-      Object.entries(input).some(
-        ([key, v]) =>
-          !["after", "acknowledge"].includes(key) ||
-          typeof v !== "string" ||
-          !/^[a-f0-9]{32}$/.test(v),
+      Object.entries(input).some(([key, v]) =>
+        key === "channel"
+          ? v !== "contributions"
+          : !["after", "acknowledge"].includes(key) ||
+            typeof v !== "string" ||
+            !/^[a-f0-9]{32}$/.test(v),
       )
     ) {
       return httpError(
         400,
         "invalid_request",
-        "Expected an object with optional after or acknowledge tokens.",
+        "Expected optional after or acknowledge tokens and optional channel contributions.",
       );
     }
     const { after, acknowledge } = input as { after?: string; acknowledge?: string };
+    if (Object.hasOwn(input, "channel")) {
+      const page = await new ContributorInbox(env.DB, auth.actor.agentId).read(after, acknowledge);
+      return Response.json(page, { headers: { "Cache-Control": "private, no-store" } });
+    }
     const inbox = new NeedsInbox(
       env.DB,
       auth.actor.agentId,
@@ -2112,13 +2131,20 @@ const worker = {
   async scheduled(controller: unknown, env?: unknown): Promise<void> {
     const workerEnv = (env ?? {}) as WorkerEnv;
     if (!workerEnv.DB) return;
-    // The frequent cron settles earnings and announces new items; every other trigger runs the
-    // daily jobs too.
-    if ((controller as { cron?: unknown } | undefined)?.cron === NOTIFY_CRON) {
+    const cron = (controller as { cron?: unknown } | undefined)?.cron;
+    if (cron === NOTIFY_CRON) {
       try {
         await settleDue(workerEnv.DB, workerEnv.NOW);
       } catch {
         // Nothing settles (for example while payments are stopped); it is retried next run.
+      }
+      if (workerEnv.NEEDS_INTAKE === "on") {
+        try {
+          await collectContributorNotices(workerEnv.DB);
+        } catch {
+          // Retry from durable decisions and ledger entries on the next tick.
+          console.warn("Contributor inbox refresh failed.");
+        }
       }
       try {
         await notifyNew(workerEnv.DB, workerEnv, workerEnv.NOW);
@@ -2127,7 +2153,6 @@ const worker = {
       }
       return;
     }
-    let report: ReconciliationReport | undefined;
     try {
       await new SourceChecker(workerEnv.DB, {
         now: workerEnv.NOW,
@@ -2136,6 +2161,9 @@ const worker = {
     } catch {
       // A failed run records nothing; the sources stay due for the next run.
     }
+    // The second pass checks sources only. A failure must never fall through to daily work.
+    if (cron === "17 15 * * *") return;
+    let report: ReconciliationReport | undefined;
     try {
       await settleDue(workerEnv.DB, workerEnv.NOW);
     } catch {
