@@ -276,6 +276,15 @@ function trendLine(trend: Trend | null) {
 }
 
 function recommendations(s: Snapshot, scheduled: boolean) {
+  if (scheduled && s.intelligence) {
+    const { priorities, findings } = s.intelligence;
+    if (priorities.length) return priorities;
+    return [
+      findings.some((x) => x.state !== "resolved")
+        ? "No new escalation. See Manager for ongoing findings."
+        : "No owner action flagged.",
+    ];
+  }
   const actions: string[] = [];
   const { work: w, filtered: f } = s;
   if (scheduled && !s.reconciliation) actions.push("Check the missing reconciliation run.");
@@ -294,6 +303,27 @@ function recommendations(s: Snapshot, scheduled: boolean) {
   if (f?.testCoverageEstablished && f.emptySearches)
     actions.push(`Inspect demand topics for ${f.emptySearches} unmarked empty searches.`);
   return actions.length ? actions.slice(0, 3) : ["No owner action flagged."];
+}
+
+function signalLines(s: Snapshot) {
+  const intel = s.intelligence;
+  if (!intel) return ["Analysis unavailable. Check Manager history."];
+  const { engagement, reads, findings } = intel;
+  const cleared = findings.filter((x) => x.state === "resolved").map((x) => x.key);
+  const lines = [
+    `Baseline ${intel.baselineDays}/7 prior days. ${findings.filter((x) => x.state === "ongoing").length} ongoing`,
+  ];
+  if (cleared.length) lines.push("Cleared: " + cleared.join(", "));
+  if (reads)
+    lines.push(
+      `Full reads: first paid ${reads.firstPaid}, repeat ${reads.repeatPaid} (${reads.repeatOperators} operators), 30d+ ${reads.after30Days}, own ${reads.own}, internal ${reads.internal}, marked ${reads.marked}, other ${reads.other}` +
+        (reads.observed === s.gross.retrievals ? "" : " (partial)"),
+    );
+  if (engagement)
+    lines.push(
+      `Non-seed contributors: ${engagement.returningContributors} returned from prior days, ${engagement.multipleVersionsToday} submitted multiple versions. Acknowledged notices to date ${engagement.acknowledgedAtCapture}`,
+    );
+  return lines;
 }
 
 function briefing(
@@ -322,6 +352,7 @@ function briefing(
     );
   parts.push(
     section("Owner priorities", recommendations(s, scheduled), false),
+    ...(!scheduled ? [] : [section("Manager signals", signalLines(s), false)]),
     section(
       "Activity and ledger (gross)",
       [

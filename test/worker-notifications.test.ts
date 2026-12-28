@@ -1,3 +1,5 @@
+import { analyse } from "../src/registry/manager-signals";
+import { X402_SAMPLE_TARGET } from "../src/payments/x402";
 import { execFileSync } from "node:child_process";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -419,6 +421,8 @@ describe("new-item notifications", () => {
     expect(text).toContain("MCP 401s 5, missing header 2, rejected header 1, unclassified 2");
     expect(text).toContain("transport/auth 5");
     expect(text.startsWith("Agent Commons: daily summary")).toBe(true);
+    expect(text).toContain("Manager signals");
+    expect(text).toContain("Full reads");
     expect(text).toContain("Public searches 0");
     expect(text).toContain("sample probes 0");
     expect(text).toContain(`Activity for ${at(START).slice(0, 10)} (UTC)`);
@@ -624,5 +628,121 @@ describe("private daily history", () => {
     );
     expect(s.gross.nonSeedVersions).toBe(0);
     expect(s.gross.newVersions).toBeGreaterThan(0);
+  });
+});
+
+describe("manager signals", () => {
+  it("compares consecutive windows, suppresses repeats, flags worsening and records recovery", async () => {
+    const day = await buildDay(db, new Date("2027-05-22T03:17:00Z"), undefined);
+    const inputs = day.intelligence!;
+    expect(inputs.engagement).not.toBeNull();
+    expect(inputs.demand).not.toBeNull();
+    expect(inputs.reads?.observed).toBe(0);
+    const base = {
+      ...day,
+      reconciliation: { ok: true, at: day.capturedAt, alerts: [] },
+      work: {
+        ...day.work,
+        sourceIssues: 0,
+        payoutsToSend: 0,
+        payoutApprovals: 0,
+        pendingReviews: 0,
+        platformTestsDue: 0,
+        openNeedGroups: 0,
+        awaitingCollection: 0,
+      },
+      filtered: {
+        ...day.filtered!,
+        testCoverageEstablished: true,
+        publicSearches: 20,
+        emptySearches: 1,
+      },
+    };
+    const past = Array.from({ length: 7 }, (_, i) => ({
+      delivery: "sent",
+      snapshot: { ...base, day: utcDay(new Date(base.day), -i - 1), intelligence: null },
+    }));
+    const current = { ...base, filtered: { ...base.filtered, emptySearches: 5 } };
+    const first = analyse(current, past, inputs);
+    expect(first).toMatchObject({
+      baselineDays: 7,
+      findings: [{ key: "empty", state: "new", confidence: "medium" }],
+    });
+    expect(first.priorities[0]).toContain("7/140");
+    expect(analyse(current, past.slice(1), inputs).findings.map((x) => x.key)).toEqual(["history"]);
+    expect(
+      analyse(
+        { ...current, filtered: { ...current.filtered, publicSearches: 2, emptySearches: 2 } },
+        past,
+        inputs,
+      ).findings.map((x) => x.key),
+    ).toEqual(["traffic-drop"]);
+    expect(
+      analyse(
+        { ...current, filtered: { ...current.filtered, publicSearches: 50 } },
+        past,
+        inputs,
+      ).findings.map((x) => x.key),
+    ).toEqual(["traffic-surge"]);
+    const next = { ...current, day: utcDay(new Date(base.day), 1) };
+    const saved = [{ snapshot: { ...current, intelligence: first }, delivery: "sent" }, ...past];
+    const follow = (emptySearches: number) =>
+      analyse({ ...next, filtered: { ...next.filtered, emptySearches } }, saved, inputs);
+    expect(follow(5)).toMatchObject({
+      priorities: [],
+      findings: [{ state: "ongoing", since: base.day }],
+    });
+    const failed = analyse(
+      next,
+      [{ snapshot: saved[0]!.snapshot, delivery: "failed" }, ...past],
+      inputs,
+    );
+    expect(failed.priorities.some((x) => x.includes("empty"))).toBe(true);
+    expect(failed.priorities.some((x) => x.includes("Telegram"))).toBe(true);
+    expect(follow(9)).toMatchObject({ findings: [{ state: "worsened" }] });
+    expect(follow(9).priorities).toHaveLength(1);
+    expect(follow(0)).toMatchObject({ findings: [{ state: "resolved" }] });
+    expect(analyse({ ...next, filtered: null }, saved, inputs).findings).toContainEqual(
+      expect.objectContaining({ key: "empty", state: "unknown" }),
+    );
+    const alerts = analyse(
+      {
+        ...next,
+        reconciliation: null,
+        work: { ...base.work, pendingReviews: 5, sourceIssues: 3, platformTestsDue: 4 },
+      },
+      saved,
+      inputs,
+    );
+    expect(alerts.priorities).toHaveLength(3);
+    expect(alerts.priorities[0]).toContain("missing reconciliation");
+  });
+  it("keeps recurring categories and exact non-sample versions private, excluding marked traffic", async () => {
+    const id = await contribute("knowledge", true);
+    for (const day of ["2027-05-26", "2027-05-27"]) {
+      await db.batch([
+        db.prepare("INSERT INTO demand_daily_counts VALUES (?,'empty','mcp','',0,0,2)").bind(day),
+        db
+          .prepare("INSERT INTO demand_daily_counts VALUES (?,'empty','python','',0,1,50)")
+          .bind(day),
+        db.prepare("INSERT INTO demand_daily_counts VALUES (?,'quote','',?,1,0,6)").bind(day, id),
+        db
+          .prepare("INSERT INTO demand_daily_counts VALUES (?,'quote','',?,1,0,30)")
+          .bind(day, X402_SAMPLE_TARGET.contributionId),
+      ]);
+    }
+    const date = new Date("2027-05-28T03:17:00Z");
+    const s = await buildDay(db, date, undefined);
+    expect(s.intelligence?.demand).toMatchObject({
+      topics: [{ topic: "mcp", misses: 4, days: 2 }],
+      quotedWithoutFilteredSale: [{ contributionId: id, version: 1, quotes: 12, days: 2 }],
+    });
+    await saveDay(db, s, "off");
+    const h = await history(db, date, 1);
+    expect(h.recentChanges.map((x) => x.key)).toContain("quotes");
+    expect(h.readEconomics?.complete).toBe(true);
+    expect(JSON.stringify(h)).not.toContain(owner.operatorId);
+    expect(JSON.stringify(h)).not.toContain("notifyword");
+    expect((await history(db, date, 7)).readEconomics).toBeNull();
   });
 });

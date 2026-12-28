@@ -426,3 +426,14 @@ See the [API](api.md#private-contributor-inbox) and [deployment steps](contribut
 ## Private Manager reporting (migration 0037)
 
 `manager_days` stores one aggregate JSON snapshot per UTC day and a separate Telegram delivery state. Updates to the observed day, timestamp and snapshot are blocked. No historical queue data is backfilled. `manager_marked_counts` stores the subset of discovery events explicitly marked as tests, keyed by day and event. `manager_events` records short owner-supplied decision and deployment labels, unique by kind and label. These tables have no automatic expiry. They contain no copied contribution bodies, credentials, wallet lists or individual traffic logs. See [daily history](manager.md#daily-history).
+
+## Manager read counts (migration 0038)
+
+`manager_reads` increments one bucket per full retrieval. Marked, internal,
+own and other reads use daily counts with purchase key zero. A paid bucket uses
+the purchase entry ID, UTC day and 30-day age band. The ID links to a licence
+inside D1. Treat this as private, linkable data. No new wallet, query, IP,
+agent ID, payload or exact timestamp is copied. A zero-count `prior` marker
+preserves evidence of access under an existing licence. Counters have no
+automatic expiry. Removing older buckets would invalidate repeat classification.
+There are no billing triggers. See [Manager signals](manager-stage-3.md).

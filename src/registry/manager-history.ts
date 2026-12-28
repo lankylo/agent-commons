@@ -2,6 +2,8 @@ import type { ReconciliationReport } from "../payments/reconcile";
 import { X402_SAMPLE_TARGET } from "../payments/x402";
 import { testWallets } from "./demand";
 import { discoverySummary } from "./discovery-usage";
+import { intelligence, type Intelligence } from "./manager-signals";
+import { modelReads, readTotals } from "./manager-reads";
 import { workload } from "./workload";
 
 export function utcDay(date: Date, offset = 0) {
@@ -134,7 +136,7 @@ async function filteredCounts(
   };
 }
 
-export async function buildDay(
+async function dailyFacts(
   db: D1Database,
   now: Date,
   filter: unknown,
@@ -159,7 +161,13 @@ export async function buildDay(
     : null;
   return { day, capturedAt: now.toISOString(), gross, discovery, filtered, work, reconciliation };
 }
-export type Snapshot = Awaited<ReturnType<typeof buildDay>>;
+export type DailyFacts = Awaited<ReturnType<typeof dailyFacts>>;
+export type Snapshot = DailyFacts & { intelligence?: Intelligence | null };
+
+export async function buildDay(...args: Parameters<typeof dailyFacts>): Promise<Snapshot> {
+  const facts = await dailyFacts(...args);
+  return { ...facts, intelligence: await intelligence(args[0], facts, args[2]).catch(() => null) };
+}
 
 // Only the scheduled handler writes. A single insert claims delivery even for overlapping ticks.
 // Never replace yesterday's workload with a later observation or replay an ambiguous send.
@@ -230,6 +238,7 @@ export async function history(
   now: Date,
   days: WindowDays,
   through = utcDay(now, -1),
+  costPerMillionUSDC?: number,
 ) {
   if (through >= utcDay(now) || through < "2000-01-01" || utcDay(new Date(through)) !== through)
     throw new Error("Expected a completed UTC date");
@@ -266,8 +275,30 @@ export async function history(
     .all();
   const latest =
     rows[0]?.day === through ? { ...rows[0], delivery: result.results[0]!.delivery } : null;
+  // Never treat missing or legacy observations as days with zero repeats.
+  const selected = rows.filter((s) => s.day >= current.start);
+  const coverage = selected.filter(
+    (s) => s.intelligence?.reads?.observed === s.gross.retrievals,
+  ).length;
+  const filters = new Set(selected.map((s) => s.filtered?.walletFilterEnabled));
+  const classified =
+    coverage === days && filters.size === 1 && !filters.has(undefined)
+      ? await readTotals(db, current.start, utcDay(new Date(through), 1)).catch(() => null)
+      : null;
+  const changes = selected.flatMap((s) =>
+    (s.intelligence?.findings ?? [])
+      .filter((x) => x.state !== "ongoing" && x.state !== "unknown")
+      .map((x) => ({ day: s.day, key: x.key, state: x.state, level: x.level, since: x.since })),
+  );
   return {
     days,
+    readCoverageDays: coverage,
+    readEconomics: classified
+      ? modelReads(classified, current.totals!.retrievals!, costPerMillionUSDC)
+      : null,
+    recentChanges: changes.slice(0, 20),
+    changesTruncated: changes.length > 20,
+
     current,
     previous,
     delta: current.totals && previous.totals ? delta : null,
