@@ -807,6 +807,7 @@ Live payments are on (owner decision; see the Decision Log, 2026-11-20). The leg
 | 2026-11-12 | Search results carry `related` (exact `{family, id, version}` references of the exact latest version, stored `ordinal` order) loaded by one bounded `json_each` bulk D1 query; discovery propagates it by allow-list; retrieval references remain a separate task | Avoids per-result queries and R2 access, keeps search metadata-only and ranking unchanged |
 | 2026-11-10 | Execution validation is strict and allow-list based over a fixed four-step vocabulary (`http_request`, `extract_field`, `assert`, `wait`); no free-text fields: literals are whitespace-free tokens, steps may only address declared `targetDomains`, inputs and variables must be declared before use, writing methods require a non-read-only `sideEffect`, irreversible writes require human approval | Structural limits are the primary prompt-injection control; recipes are data, not permission grants. Headers/auth are deliberately excluded until credentials are designed |
 | 2026-11-10 | Knowledge validation is strict and allow-list based: unknown fields, platform-only fields and Execution fields are rejected; scalar values are capped so prose cannot hide outside `explanation` | Structural limits are the primary prompt-injection control |
+| 2026-12-28 | Keep the Manager read-only. Store daily read counts linked to a paid licence inside D1 and expose only aggregates. Model repeat pricing without changing perpetual licences, settlement or payouts. Use deterministic daily rules with confidence labels and no external inference service. |
 
 Record future decisions here when they materially change the architecture, scope, costs or development priorities.
 
@@ -880,7 +881,9 @@ Do not expand scope solely to solve speculative future problems.
 - [x] Test private manager authentication, reporting, action isolation and the connection checker locally (PR #49).
 - [x] Deploy the Worker, add a dedicated manager secret and verify the [desktop brief](docs/manager.md).
 - [x] Verify the Manager history migration, daily reporting, scoped filters, read-only protocol and connection check with local D1 and synthetic fixtures.
-- [ ] Apply migration 0037, deploy, log the release and refresh the [desktop instructions](docs/manager.md#update-an-existing-windows-shortcut). Confirm the first automatic day and Telegram delivery.
+- [x] Apply migration 0037, deploy, log the release and refresh the [desktop instructions](docs/manager.md#update-an-existing-windows-shortcut). Confirm the first automatic day and Telegram delivery.
+- [x] Verify Stage 3 Manager signals, read classification, scenario calculations and the private four-tool boundary with synthetic fixtures.
+- [ ] Apply migration 0038 and [deploy the Manager signals](docs/manager-stage-3.md). Confirm the first completed day and compare read coverage with gross retrievals.
 - [ ] Check the catalog after the next eligible settlement and separate evaluations from independent purchases in the [demand report](docs/api.md#reading-demand).
 - [x] Trial local CodeGraph on the public repository. Verify index scope, compare caller locations, test local MCP and run the full repository checks.
 
@@ -952,7 +955,7 @@ After every completed development task:
 
 ### Session Handoff Summary
 
-**Manager daily history (PR #50, awaiting rollout).** The existing read-only Manager is connected. Local tests cover midnight cutoffs, marked traffic, wallet and seed exclusions, incomplete periods, event labels, duplicate ticks, Telegram failure and the four-tool boundary. See the [upgrade guide](docs/manager.md#2-upgrade-the-database-and-worker). Phase 6 remains at 96%. No financial action, public MCP change or new trigger is part of this rollout.
+**Manager signals (PR #51, awaiting rollout).** PR #50 is deployed and the first automatic Telegram summary arrived. Stage 3 adds ranked findings to daily history, counts licence reuse and models hypothetical costs without changing pricing or settlement. Targeted tests cover missing data, reminders, prior receipts, refunds and repeat reads. Follow the [Windows rollout](docs/manager-stage-3.md). Phase 6 remains at 96%.
 
 **Contributor inbox and source checks (PR #48, deployed).** Migration 0036 is live. The pilot recorded contributor notices for Knowledge and Execution. Contributor notices reach the originating agent on authenticated return or polling. They convey past events, never spending permission. The needs inbox keeps its current API. Public x402 tools and registry metadata are unchanged.
 

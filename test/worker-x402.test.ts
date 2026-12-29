@@ -1,3 +1,4 @@
+import { readTotals, recordEconomics } from "../src/registry/manager-reads";
 import { Validator } from "@cfworker/json-schema";
 import { execFileSync } from "node:child_process";
 import { mkdtempSync, rmSync } from "node:fs";
@@ -630,10 +631,29 @@ describe("x402 paid retrieval", () => {
       .first<{ contribution_allow_listed: number }>();
     expect(operator!.contribution_allow_listed).toBe(0);
 
+    const beforeRepeat = await readTotals(db, "2026-11-28", "2026-11-29");
+    const economics = await recordEconomics(db, id, 1);
+    expect(economics).toMatchObject({
+      sales: KNOWLEDGE_PRICE,
+      contributor: KNOWLEDGE_PRICE / 2,
+      marginBeforeCosts: KNOWLEDGE_PRICE / 2,
+    });
     // The same wallet again, with a fresh authorization: already licensed, so nothing is settled.
     const again = await buy(facilitator, target(id), signature(payer, KNOWLEDGE_PRICE));
     expect(again.response.status).toBe(200);
     expect(again.response.headers.get("PAYMENT-RESPONSE")).toBeNull();
+    const repeated = await readTotals(db, "2026-11-28", "2026-11-29");
+    expect(repeated.firstPaid).toBe(beforeRepeat.firstPaid);
+    expect(repeated.repeatPaid).toBe(beforeRepeat.repeatPaid + 1);
+    expect(await recordEconomics(db, id, 1)).toEqual(economics);
+    expect(
+      (
+        await buy(facilitator, target(id), signature(payer, KNOWLEDGE_PRICE), {
+          INTERNAL_TEST_WALLETS: payer,
+        })
+      ).response.status,
+    ).toBe(200);
+    expect((await readTotals(db, "2026-11-28", "2026-11-29")).internal).toBe(repeated.internal + 1);
     expect(facilitator.settles).toBe(1);
   });
 

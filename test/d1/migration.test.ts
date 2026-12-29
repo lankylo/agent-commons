@@ -152,6 +152,29 @@ it("preserves legacy MCP 401 totals and constrains their new subcounts", () => {
   }
 });
 
+it("carries forward one prior-read marker per licence without inventing historical volume", () => {
+  const old = new DatabaseSync(":memory:");
+  try {
+    old.exec(`
+      CREATE TABLE agents(id,operator_id);
+      CREATE TABLE purchase_entitlements(purchase_entry_id,operator_id,contribution_id,version);
+      CREATE TABLE retrieval_receipts(agent_id,contribution_id,version);
+      INSERT INTO agents VALUES ('one','buyer'),('two','buyer'),('third','other');
+      INSERT INTO purchase_entitlements VALUES (10,'buyer','k',1),(11,'buyer','k',2),(12,'other','k',1);
+      INSERT INTO retrieval_receipts VALUES ('one','k',1),('two','k',1),('third','k',2);
+    `);
+    old.exec(migrationSql("0038_manager_reads.sql"));
+    expect(old.prepare("SELECT * FROM manager_reads").all()).toEqual([
+      { day: "", kind: "prior", purchase_id: 10, band: 0, reads: 0 },
+    ]);
+    expect(() =>
+      old.exec("INSERT INTO manager_reads VALUES ('2026-12-29','marked',10,0,1)"),
+    ).toThrow(/CHECK/);
+  } finally {
+    old.close();
+  }
+});
+
 describe("clean migration", () => {
   it("preserves existing discovery counts and starts MCP activity empty on upgrade", () => {
     const old = freshDb("0034");
@@ -198,6 +221,7 @@ describe("clean migration", () => {
         "manager_days",
         "manager_events",
         "manager_marked_counts",
+        "manager_reads",
         "needs_reports",
         "needs_recipients",
         "needs_fulfilments",

@@ -681,6 +681,8 @@ describe("private read-only manager", () => {
         ["manager.record", { ...ref, action: "approve" }],
         ["manager.record", { ...ref, version: 0 }],
         ["manager.traction", { days: 31 }],
+        ["manager.traction", { costPerMillionUSDC: 1 }],
+        ["manager.traction", { historyDays: 7, costPerMillionUSDC: -1 }],
         ["manager.traction", { historyDays: 2 }],
         ["manager.traction", { historyDays: 7, days: 1 }],
         ["manager.traction", { historyDays: 7, through: "2030-02-30" }],
@@ -712,6 +714,9 @@ describe("private read-only manager", () => {
         pending.results.map((row, index) => ({ ...row, position: index + 1 })),
       );
       expect(await call("manager.traction", { historyDays: 90 })).toMatchObject({
+        readCoverageDays: 0,
+        readEconomics: null,
+        recentChanges: [],
         current: { coveredDays: 0, totals: null },
         previous: { coveredDays: 0 },
         delta: null,

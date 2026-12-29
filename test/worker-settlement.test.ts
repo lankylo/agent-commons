@@ -1,3 +1,4 @@
+import { recordEconomics } from "../src/registry/manager-reads";
 import { collectContributorNotices, ContributorInbox } from "../src/registry/contributor-inbox";
 import { execFileSync } from "node:child_process";
 import { mkdtempSync, rmSync } from "node:fs";
@@ -331,6 +332,11 @@ describe("refunds", () => {
       .bind(share.entry_id)
       .first<{ n: number }>();
     expect(reversed?.n).toBe(PRICE / 2);
+    expect(await recordEconomics(db, id, 1)).toMatchObject({
+      sales: 0,
+      contributor: 0,
+      marginBeforeCosts: 0,
+    });
     const reasons = await db
       .prepare("SELECT kind, reason, set_by FROM ledger_adjustments ORDER BY adjustment_id")
       .all<Json>();

@@ -35,6 +35,7 @@ export async function checkManager(token, send = fetch) {
     if (
       result.isError ||
       result.structuredContent?.schemaVersion !== "manager-report/v1" ||
+      typeof result.structuredContent?.historyHealth?.overdue !== "boolean" ||
       !Number.isInteger(result.structuredContent?.work?.pendingReviews)
     )
       throw new Error("Overview unavailable");
@@ -46,6 +47,8 @@ export async function checkManager(token, send = fetch) {
     if (
       history.isError ||
       history.structuredContent?.days !== 7 ||
+      !Array.isArray(history.structuredContent?.recentChanges) ||
+      !Number.isInteger(history.structuredContent?.readCoverageDays) ||
       !Number.isInteger(current?.coveredDays) ||
       current.coveredDays < 0 ||
       current.coveredDays > 7
@@ -59,7 +62,7 @@ export async function checkManager(token, send = fetch) {
 if (import.meta.main) {
   try {
     await checkManager(process.env.AGENT_COMMONS_MANAGER_TOKEN);
-    console.log("Manager connected. Four read-only tools plus overview and history passed.");
+    console.log("Manager connected. Four read-only tools plus overview and Stage 3 history passed.");
   } catch {
     console.error(
       "Manager check failed. Check deployment, MCP host, manager secret and connectivity. Keep secrets private.",

@@ -1,3 +1,4 @@
+import { readTotals, observeRead, modelReads } from "../src/registry/manager-reads";
 import { execFileSync } from "node:child_process";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -276,6 +277,7 @@ describe("paid access", () => {
     // Free versions and the contributor's own versions need no purchase.
     expect((await get(actor, executionId)).status).toBe(200);
     expect((await get(owner)).status).toBe(200);
+    expect(await readTotals(db, "2026-11-15", "2026-11-16")).toMatchObject({ own: 1, other: 1 });
     expect((await buy(actor, { contributionId: executionId })).body.status).toBe("not_required");
     expect((await buy(owner)).body.status).toBe("not_required");
   });
@@ -302,6 +304,49 @@ describe("paid access", () => {
 
     expect((await get(actor)).status).toBe(200);
     expect((await get(sibling)).status).toBe(200);
+    const reads = await readTotals(db, "2026-11-15", "2026-11-16");
+    expect(reads).toMatchObject({
+      firstPaid: 1,
+      repeatPaid: 1,
+      repeatOperators: 1,
+
+      after30Days: 0,
+    });
+    const ref = { contributionId: knowledgeId, version: 1 };
+    await observeRead(db, new Date(START), actor.operatorId, ref, undefined, true);
+    expect(await readTotals(db, "2026-11-15", "2026-11-16")).toMatchObject({
+      marked: 1,
+      repeatPaid: 1,
+    });
+    for (const days of [30, 30, 31, 60]) {
+      await observeRead(
+        db,
+        new Date(START + days * 86400000),
+        actor.operatorId,
+        ref,
+        undefined,
+        false,
+      );
+    }
+    const later = await readTotals(db, "2026-12-15", "2027-01-15");
+    expect(later).toMatchObject({
+      firstPaid: 0,
+      repeatPaid: 4,
+      repeatOperators: 1,
+      after30Days: 4,
+      renewalBands: 2,
+    });
+    expect(modelReads(later, 4, 15).scenarios).toMatchObject({
+      extraGrossMinorUSDC: {
+        perpetual: 0,
+        originalPricePerRepeat: 4 * PRICE,
+        repeatAtOneThousandth: 4000,
+        active30DayBands: 2 * PRICE,
+      },
+      estimatedGrossReadCostUSDC: 0.00006,
+    });
+    expect(modelReads(later, 4).scenarios?.estimatedCostPerReadUSDC).toBeNull();
+    expect(modelReads(later, 5).scenarios).toBeNull();
     // The charge was recorded as funding and spent at once: nothing is left over.
     expect(await new Ledger(db).balances(actor.agentId)).toEqual({
       USDC: { pending: 0, available: 0, reserved: 0, spent: PRICE, withdrawn: 0, reversed: 0 },

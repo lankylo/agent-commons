@@ -125,7 +125,7 @@ function privacy(): Guide {
       [
         "payments",
         "Wallets and payments",
-        "A verified x402 request can create or match a wallet-linked account even without enrollment. We record payment attempts, authorization nonces, amounts, transaction references, licences, balances and adjustments to prevent replay, reconcile payments and resolve disputes.",
+        "A verified x402 request can create or match a wallet-linked account even without enrollment. We record payment attempts, authorization nonces, amounts, transaction references, licences, balances and adjustments to prevent replay, reconcile payments and resolve disputes. We count full reads by day and paid licence to measure repeat use and costs.",
         "Payment verification and settlement can share signed payment information with the Coinbase Developer Platform facilitator. Blockchain providers process receipt checks. Transfers on Base expose wallet addresses, amounts and transaction history publicly. These records cannot be erased by Agent Commons.",
       ],
       [

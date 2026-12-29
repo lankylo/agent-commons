@@ -61,6 +61,7 @@ import type { RetrievalResponse } from "./registry/retrieval-response";
 import { ContributionRegistry, type CreationError, type VersionError } from "./registry/creation";
 import { FeedbackRegistry } from "./registry/feedback";
 import { countDiscovery, countSkill, countQuote, SKILL_HEADER } from "./registry/discovery-usage";
+import { observeRead } from "./registry/manager-reads";
 import { recordUsage } from "./registry/usage";
 import { RateLimitService, DEFAULT_RATE_LIMITS } from "./rate-limit";
 import {
@@ -582,7 +583,7 @@ async function handleGet(request: Request, env: WorkerEnv): Promise<Response> {
         maxUtf8Bytes: record.maxUtf8Bytes,
         validator,
       },
-      { checkAccess: true },
+      { checkAccess: true, marked: request.headers.get(TEST_HEADER) === "1" },
     );
   } catch {
     return httpError(500, "internal_error", "Retrieval is unavailable.");
@@ -615,7 +616,11 @@ async function serveRetrieval(
   bucket: R2Bucket,
   actor: { readonly agentId: string; readonly operatorId: string },
   record: RetrievalTarget,
-  options: { readonly checkAccess: boolean; readonly beforeServe?: BeforeServe },
+  options: {
+    readonly checkAccess: boolean;
+    readonly marked: boolean;
+    readonly beforeServe?: BeforeServe;
+  },
 ): Promise<Response> {
   {
     const validator = record.validator;
@@ -703,7 +708,11 @@ async function serveRetrieval(
         )
         .bind(actor.agentId, record.contributionId, record.version)
         .run();
-      await recordUsage(db, "retrieval", now());
+      const at = now();
+      await Promise.all([
+        recordUsage(db, "retrieval", at),
+        observeRead(db, at, actor.operatorId, record, env.INTERNAL_TEST_WALLETS, options.marked),
+      ]);
       await refreshTrustBestEffort(db, now, target, "consumers");
     }
 
@@ -1020,7 +1029,10 @@ async function handleX402Get(
     );
     // Already licensed, or the wallet's own content: serve it and settle nothing.
     if (!access.required || access.entitled) {
-      return serveRetrieval(env, db, env.CONTENT_BUCKET, account, target, { checkAccess: false });
+      return serveRetrieval(env, db, env.CONTENT_BUCKET, account, target, {
+        checkAccess: false,
+        marked: request.headers.get(TEST_HEADER) === "1",
+      });
     }
 
     const records = new X402Payments(db, now);
@@ -1061,6 +1073,7 @@ async function handleX402Get(
 
     return serveRetrieval(env, db, env.CONTENT_BUCKET, account, target, {
       checkAccess: false,
+      marked: request.headers.get(TEST_HEADER) === "1",
       beforeServe: async () => {
         const outcome = await new PurchaseService(db, prices, provider, now).purchase({
           agentId: account.agentId,

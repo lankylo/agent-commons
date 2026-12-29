@@ -1,4 +1,6 @@
 // Fixed reporting queries only. Never call review operations (even needs review purges data).
+import { recordEconomics } from "./manager-reads";
+import { utcDay } from "./manager-history";
 import { workload, OPEN_NEED, SOURCE_ISSUE, VALIDATION_DUE, VERSIONS_WITH_STATE } from "./workload";
 import { PAID_PRICE_LIST, PILOT_PRICE_LIST, type ContentFamily } from "../payments/pricing";
 import { resolvePaymentsMode } from "../payments/provider";
@@ -15,7 +17,19 @@ export async function overview(db: D1Database, now: Date) {
     json_array_length(alerts_json) AS alertCount FROM reconciliation_runs ORDER BY run_id DESC LIMIT 1`,
     )
     .first();
-  return { work, sourcesDue: await countDueSources(db, now), latestReconciliation };
+  const last = (
+    await db
+      .prepare("SELECT day,delivery FROM manager_days ORDER BY day DESC LIMIT 1")
+      .all<{ day: string; delivery: string }>()
+  ).results[0];
+  // Allow 13 minutes after the scheduled 03:17 UTC tick.
+  const expected = utcDay(now, now.toISOString().slice(11, 16) < "03:30" ? -2 : -1);
+  return {
+    historyHealth: { latest: last ?? null, expected, overdue: !last || last.day < expected },
+    work,
+    sourcesDue: await countDueSources(db, now),
+    latestReconciliation,
+  };
 }
 
 export async function queue(db: D1Database, now: Date) {
@@ -113,6 +127,7 @@ export async function recordReport(
         ? prices(row.family, trust.verified, isPlatformTested(trust)).amountMinor
         : null,
     latestNotices: notices.results,
+    lifetimeNetMinorUSDC: await recordEconomics(db, id, version),
   };
 }
 
