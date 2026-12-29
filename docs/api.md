@@ -744,7 +744,7 @@ completed UTC calendar day. Live queues are labeled with their observation time.
 
 #### Reading remote MCP activity
 
-After migrations 0034 and 0035, run `npm run review:remote -- usage` with the existing reviewer credentials.
+After migrations 0034, 0035 and 0039, run `npm run review:remote -- usage` with the existing reviewer credentials.
 Within `discovery.mcp.activation`, read `public` for `/mcp/x402` and `enrolled` for `/mcp`.
 Each covers the last 30 UTC days including today, starting when the new Worker began counting.
 The daily Telegram digest uses the same definitions for the previous completed UTC day.
@@ -760,7 +760,7 @@ lists all of them. If the table or its authentication columns are unavailable, a
 | `otherTools` | Other known enrolled operations grouped together. |
 | `failures` | Fixed counts by stage and reason. Transport refusals occur outside the tool result. Tool errors can arrive over HTTP 200. |
 | `enrolled.authentication` | HTTP 401 responses to enrolled POST requests. `total` equals the existing `transport/auth` count. It includes `missing` (no Authorization header), `rejected` (header present, including malformed or unsupported schemes) and `unclassified` (older observations). |
-| `withoutOutcome` | Positive difference between accepted attempts and recorded outcomes per tool group. SDK validation, interrupted requests, delayed writes and missing observations can all contribute. |
+| `withoutOutcome` | Positive difference between accepted attempts and recorded outcomes per tool group. Pre-dispatch issues with a recognized reason have their own outcomes from 0039. Interrupted calls, delayed writes, older rejections and missed observations can contribute. |
 
 For example, one unsigned quote followed by one successful paid retry produces two read
 attempts, one quote, one delivery and one delivery with settlement. Check the ledger for sales.
@@ -778,9 +778,10 @@ They do not store credentials, schemes or caller identities. Background writes a
 
 **Operator rollout**
 
-Use the existing ignored pilot config, retain the current secrets and apply migration
-`0035_mcp_auth.sql` before deploying on top of 0034. Review any other outstanding migration first.
-See [public MCP rollout](public-mcp-rollout.md) for smoke tests and directory updates.
+Use the existing ignored pilot config and retain the current secrets. For a deployed
+Stage 3 pilot, apply `0039_search_signals.sql` before deploying. Review any other
+outstanding migration first. See the [MCP search rollout](mcp-search-rollout.md)
+for setup and post-deployment checks.
 
 ```bash
 npm run pilot:preflight -- wrangler.pilot.local.jsonc --phase pilot &&
@@ -1527,6 +1528,13 @@ earnings settle with no holding period, within about 15 minutes; with `DEPOSITS`
 0.05 USDC payout minimum and `POST /v1/commons/payout`.
 
 ### Discovery document
+
+When available, start with `defaultMcp` for unauthenticated search. It provides
+the public URL, transport, authentication mode, tools and an example first call.
+This field is null when public MCP is unavailable. Keep `mcp.url` as a separate
+enrolled connection. The bearer instructions in `auth` apply only to enrolled
+access. Use `query` with `commons.search`. The public tool accepts `q` for
+compatibility and rejects conflicting values before dispatch.
 
 `GET /agent-commons.json` returns the same public facts as JSON (`agent-commons-discovery/v1`):
 registry name, guide, catalog and health URLs, enrollment endpoints and chain ID, the Bearer header

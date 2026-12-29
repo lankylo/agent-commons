@@ -35,7 +35,7 @@ Apply the migration before deployment. Record the deployment only after Wrangler
 npx wrangler d1 migrations apply DB --remote --config wrangler.pilot.local.jsonc &&
 npx wrangler deploy --config wrangler.pilot.local.jsonc &&
 npx wrangler d1 execute DB --remote --config wrangler.pilot.local.jsonc \
-  --command "INSERT INTO manager_events(kind,label) VALUES ('deployment','pr-51 manager signals') ON CONFLICT(kind,label) DO NOTHING"
+  --command "INSERT INTO manager_events(kind,label) VALUES ('deployment','pr-52 mcp search signals') ON CONFLICT(kind,label) DO NOTHING"
 ```
 
 If just the last command fails, retry only that command. Existing installations can skip secret creation and run the [connection check](#check-the-existing-connection). Refresh only the local [desktop instructions](#update-an-existing-windows-shortcut). See [daily history](#daily-history) for verification and rollback.

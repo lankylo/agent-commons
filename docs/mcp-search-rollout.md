@@ -75,6 +75,8 @@ node.exe .\tools\check-discovery.mjs
 Expect all eight pages and both endpoint descriptions to pass. If blocked,
 check the exact path and method in Cloudflare Security Events. If only the JSON
 is stale, check deployment and allow for caching. Do not relax security globally.
+If every request reports a connectivity error and the terminal uses an HTTPS
+proxy, try `node.exe --use-env-proxy .\tools\check-discovery.mjs` on Node 24.22.
 
 ## 5. Refresh the read-only Manager
 
@@ -120,7 +122,7 @@ The private Manager version is separate. Do not publish another entry.
 ## 7. Read the results
 
 Check the next 03:17 UTC capture and its delivery. The deployment day can be
-partial. Ask the Manager in a fresh session:
+partial. Use the following prompt in a fresh Manager session.
 
 > Use manager.traction with historyDays 1. Check delivery and coverage.
 > Separate public lists, search attempts, matches, empty results, input
