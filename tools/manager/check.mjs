@@ -16,7 +16,7 @@ export async function checkManager(token, send = fetch) {
   });
   try {
     await client.connect(transport);
-    if (client.getServerVersion()?.version !== "1.3.0")
+    if (client.getServerVersion()?.version !== "1.4.0")
       throw new Error("Check the Manager deployment");
     const { tools, nextCursor } = await client.listTools();
     if (
@@ -38,9 +38,22 @@ export async function checkManager(token, send = fetch) {
       result.isError ||
       result.structuredContent?.schemaVersion !== "manager-report/v1" ||
       typeof result.structuredContent?.historyHealth?.overdue !== "boolean" ||
-      !Number.isInteger(result.structuredContent?.work?.pendingReviews)
+      !Number.isInteger(result.structuredContent?.work?.pendingReviews) ||
+      !Number.isInteger(result.structuredContent?.work?.executionReviewsOverdue) ||
+      !Number.isInteger(result.structuredContent?.work?.executionReviewsDueSoon)
     )
       throw new Error("Overview unavailable");
+    const queue = await client.callTool({ name: "manager.queue", arguments: {} });
+    const reviews = queue.structuredContent?.executionReviews;
+    if (
+      queue.isError ||
+      reviews?.windowDays !== 7 ||
+      !Array.isArray(reviews.overdue) ||
+      !Array.isArray(reviews.dueSoon) ||
+      reviews.overdue.length > 10 ||
+      reviews.dueSoon.length > 10
+    )
+      throw new Error("Execution review queue unavailable");
     const history = await client.callTool({
       name: "manager.traction",
       arguments: { historyDays: 7 },
@@ -65,7 +78,7 @@ if (import.meta.main) {
   try {
     await checkManager(process.env.AGENT_COMMONS_MANAGER_TOKEN);
     console.log(
-      "Manager connected. Four read-only tools plus overview and Stage 3 history passed.",
+      "Manager connected. Four read-only tools, overview, history and Execution retest queue passed.",
     );
   } catch {
     console.error(

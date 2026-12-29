@@ -595,6 +595,32 @@ describe("ranking and dependents", () => {
     expect(found.body.trust[2].flags).toContain("disputed");
   });
 
+  it("renews both the Execution and its dependency flags without granting independent trust", async () => {
+    const id = await createExecution("renewable");
+    const ref = { contributionId: id, version: 1, note: "retest" };
+    const created = await registry.createContribution(owner.agentId, {
+      ...HTTPBIN_KNOWLEDGE_SEED,
+      title: "Retest dependency reference",
+      related: [{ family: "execution", id, version: 1 }],
+    });
+    if (!created.ok) throw new Error(created.error.code);
+    const dependent = created.contribution.id;
+    await listVersion(proxy.env, dependent);
+    const now = START + 60 * DAY;
+    expect((await trustOf(dependent, now)).flags).toContain("dependency_stale");
+    expect((await review("validate", ref, now)).status).toBe(200);
+    expect(await trustOf(id, now)).toMatchObject({
+      checks: ["platform_validated"],
+      flags: [],
+      verified: false,
+    });
+    expect((await platformState(id))?.last_verified_at).toBeNull();
+    expect((await trustOf(dependent, now)).flags).not.toContain("dependency_stale");
+    expect((await trustOf(id, now + 30 * DAY)).flags).toContain("review_overdue");
+    expect((await review("validate", { ...ref, action: "withdraw" }, now + 1)).status).toBe(200);
+    expect((await trustOf(dependent, now + 1)).flags).toContain("dependency_stale");
+    expect((await trustOf(id, now + 1)).flags).toContain("review_overdue");
+  });
   it("flags a version whose referenced version is withdrawn or overdue", async () => {
     const knowledge = await createKnowledge("depword");
     const execution = await createExecution("depword", [

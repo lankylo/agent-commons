@@ -219,6 +219,20 @@ export function analyse(s: DailyFacts, history: Saved[], inputs: Inputs): Intell
     `Review ${w.platformTestsDue} outstanding platform tests.`,
   );
   observe(
+    "retests-overdue",
+    "warning",
+    "high",
+    w.executionReviewsOverdue ?? null,
+    `Retest ${w.executionReviewsOverdue} overdue Execution versions. Check the review queue before recording results.`,
+  );
+  observe(
+    "retests-soon",
+    "watch",
+    "high",
+    w.executionReviewsDueSoon ?? null,
+    `Plan ${w.executionReviewsDueSoon} Execution retests due within seven days.`,
+  );
+  observe(
     "needs",
     "watch",
     "high",

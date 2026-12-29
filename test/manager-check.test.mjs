@@ -10,11 +10,21 @@ const DB = {
         return this;
       },
       async all() {
-        if (sql.includes("manager_days") || sql.includes("manager_events")) return { results: [] };
+        if (
+          [
+            "manager_days",
+            "manager_events",
+            "WITH tasks",
+            "FROM needs_reports",
+            "FROM ranked",
+          ].some((table) => sql.includes(table))
+        )
+          return { results: [] };
         throw new Error("Unexpected query");
       },
       async first() {
-        if (sql.includes("pendingReviews")) return { pendingReviews: 0 };
+        if (sql.includes("pendingReviews"))
+          return { pendingReviews: 0, executionReviewsOverdue: 0, executionReviewsDueSoon: 0 };
         if (sql.includes("reconciliation_runs")) return null;
         if (sql.includes("knowledge_sources")) return { n: 0 };
         throw new Error("Unexpected query");
@@ -43,7 +53,7 @@ it("checks the real manager protocol at the pinned origin without following redi
     });
   };
   await checkManager(manager, send);
-  expect(requests).toEqual(["manager.overview", "manager.traction"]);
+  expect(requests).toEqual(["manager.overview", "manager.queue", "manager.traction"]);
 });
 
 it("rejects non-manager credentials before making a request", async () => {

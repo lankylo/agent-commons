@@ -1,5 +1,7 @@
 # Public MCP search and Manager rollout
 
+This guide covers PR #52. For an existing PR #52 deployment use the [Execution review rollout](execution-reviews.md).
+
 ## 1. GitHub
 
 Review the public pull request and wait for the required `validate` job. Merge

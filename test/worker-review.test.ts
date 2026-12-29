@@ -153,7 +153,7 @@ const decisionCount = async (id: string) =>
 const decide = (id: string, decision: string, reason: unknown = "reviewed", version = 1) =>
   review("decide", { contributionId: id, version, decision, reason });
 
-const OPS = ["fulfil", "queue", "inspect", "decide", "capacity", "needs", "usage"];
+const OPS = ["retests", "fulfil", "queue", "inspect", "decide", "capacity", "needs", "usage"];
 
 describe("remote review: enablement and configuration", () => {
   it("is disabled by default and when off: 404 for every op, no storage access", async () => {
@@ -689,6 +689,7 @@ describe("private read-only manager", () => {
         ["manager.traction", { historyDays: 7, through: "2099-01-01" }],
         ["manager.traction", { through: "2020-01-01" }],
         ["manager.queue", { sql: "DELETE" }],
+        ["manager.queue", { retestOffset: -1 }],
         ["commons.purchase", ref],
       ] as const) {
         const invalid = await client
@@ -698,7 +699,11 @@ describe("private read-only manager", () => {
       }
       expect(statements).toHaveLength(0);
       expect(await call("manager.overview")).toMatchObject({
-        work: { pendingReviews: expect.any(Number) },
+        work: {
+          pendingReviews: expect.any(Number),
+          executionReviewsOverdue: expect.any(Number),
+          executionReviewsDueSoon: expect.any(Number),
+        },
         latestReconciliation: null,
       });
       // Earlier fixtures share the same timestamp. The newest UUID need not be on page one.
@@ -710,6 +715,7 @@ describe("private read-only manager", () => {
         )
         .all();
       const list = (await call("manager.queue")) as { oldestTenPerTask: { task: string }[] };
+      expect(list).toMatchObject({ executionReviews: { windowDays: 7, overdue: [], dueSoon: [] } });
       expect(list.oldestTenPerTask.filter((row) => row.task === "review")).toMatchObject(
         pending.results.map((row, index) => ({ ...row, position: index + 1 })),
       );
@@ -741,6 +747,11 @@ describe("private read-only manager", () => {
         scope: { declaredSideEffect: "read-only" },
         listed: true,
         platformTested: true,
+        executionReview: {
+          status: "current",
+          lastPlatformTestAt: clock.toISOString(),
+          reviewDueAt: new Date(clock.getTime() + 30 * 86400000).toISOString(),
+        },
         trust: { verified: false, checks: ["platform_validated"] },
         latestNotices: [{ kind: "listed", status: "awaiting_collection" }],
       });
@@ -763,6 +774,64 @@ describe("private read-only manager", () => {
     } finally {
       await client.close();
     }
+  });
+});
+
+describe("Execution review schedule", () => {
+  it("separates retests from platform tests, honours both boundaries and never includes private notes", async () => {
+    for (const invalid of [
+      { offset: null },
+      { offset: 1.5 },
+      { offset: -1 },
+      { offset: "1" },
+      { query: "x" },
+    ])
+      expect((await review("retests", invalid)).status).toBe(400);
+    const e = await create("execution");
+    const ref = { contributionId: e.id, version: 1 };
+    const day = 86400000;
+    const future = (days: number, ms = 0) => new Date(clock.getTime() + days * day + ms);
+    const retests = async (now: Date) => {
+      const r = await review("retests", {}, { env: { ...baseEnv(), NOW: () => now } });
+      expect(r.status).toBe(200);
+      expect(r.text).not.toContain("private note");
+      expect(r.body.schemaVersion).toBe("execution-reviews/v1");
+      return r.body;
+    };
+    expect((await decide(e.id, "approve")).status).toBe(200);
+    const listed = await managerQueue(db, future(30));
+    expect(listed.oldestTenPerTask).toContainEqual(
+      expect.objectContaining({ ...ref, task: "platform_test" }),
+    );
+    expect(listed.executionReviews.overdue).not.toContainEqual(expect.objectContaining(ref));
+    const validate = (action: string, now: Date) =>
+      review(
+        "validate",
+        { ...ref, action, note: "private note" },
+        { env: { ...baseEnv(), NOW: () => now } },
+      );
+    expect((await validate("validate", clock)).status).toBe(200);
+    const item = {
+      ...ref,
+      lastPlatformTestAt: clock.toISOString(),
+      reviewDueAt: future(30).toISOString(),
+    };
+    expect((await retests(future(23, -1))).dueSoon).not.toContainEqual(
+      expect.objectContaining(ref),
+    );
+    expect((await retests(future(23))).dueSoon).toContainEqual(expect.objectContaining(item));
+    const due = await managerQueue(db, future(30));
+    expect(due.oldestTenPerTask).not.toContainEqual(expect.objectContaining(ref));
+    expect(due.executionReviews.overdue).toContainEqual(expect.objectContaining(item));
+    expect((await retests(future(30))).overdue).toEqual(due.executionReviews.overdue);
+    expect((await validate("validate", future(31))).status).toBe(200);
+    expect((await retests(future(31))).overdue).not.toContainEqual(expect.objectContaining(ref));
+    expect((await validate("withdraw", future(31))).status).toBe(200);
+    expect((await managerQueue(db, future(31))).oldestTenPerTask).toContainEqual(
+      expect.objectContaining({ ...ref, task: "platform_test" }),
+    );
+    expect((await retests(future(65))).overdue).not.toContainEqual(expect.objectContaining(ref));
+    expect((await decide(e.id, "withdraw")).status).toBe(200);
   });
 });
 
@@ -980,6 +1049,7 @@ describe("remote review: headless operator client", () => {
       await runRemoteReview(["decide", c.id, "1", "reject", "not useful"], config, viaWorker()),
       await runRemoteReview(["needs", "5"], config, viaWorker()),
       await runRemoteReview(["usage"], config, viaWorker()),
+      await runRemoteReview(["retests", "0"], config, viaWorker()),
     ];
     for (const o of outs) {
       expect(o.exitCode).toBe(0);
@@ -1011,6 +1081,8 @@ describe("remote review: headless operator client", () => {
       [["capacity", "extra"], config],
       [["needs", "many"], config],
       [["usage", "extra"], config],
+      [["retests", "-1"], config],
+      [["retests", "1", "2"], config],
       [["needs", "1", "2"], config],
       [["recheck", "many"], config],
       [["recheck", "id", "x"], config],

@@ -4,6 +4,9 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { getPlatformProxy, type PlatformProxy } from "wrangler";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { listVersion } from "../helpers/quality";
+import { executionReviews } from "../../src/registry/execution-reviews";
+import { workload } from "../../src/registry/workload";
 import { IdentityRepository } from "../../src/identity/repository";
 import type { AgentId } from "../../src/identity/types";
 import { ContributionRegistry, type RegistryEnv } from "../../src/registry/creation";
@@ -210,6 +213,49 @@ describe("freshness", () => {
     at("2026-11-15T00:00:00.000Z");
   });
 
+  it("ranks by the active exact-version retest and removes its extension on withdrawal", async () => {
+    const id = await create(execution("sandpiper"), "2026-11-12T00:00:00Z");
+    const rival = await create(execution("sandpiper"), "2026-11-13T00:00:00Z");
+    const event = (action: string, stamp: string) =>
+      db
+        .prepare(
+          `INSERT INTO platform_validations
+      (contribution_id,version,action,created_at,note,set_by) VALUES (?,1,?,?,'fixture','reviewer')`,
+        )
+        .bind(id, action, stamp)
+        .run();
+    const query = { query: "sandpiper" };
+    const stamp = "2026-12-29T06:12:28.976Z";
+    const due = "2027-01-28T06:12:28.976Z";
+    await event("validate", "2026-11-01T06:00:00.000Z");
+    expect((await run(query)).find((r) => r.id === id)?.reviewDueAt).toBe(
+      "2026-12-10T10:00:00.000Z",
+    );
+    at("2027-01-28T06:12:28.975Z");
+    expect(await found(query)).toEqual([rival, id]);
+    await event("validate", stamp);
+    expect(await found(query)).toEqual([id, rival]);
+    expect((await run(query))[0]).toMatchObject({
+      reviewDueAt: due,
+      freshness: "current",
+      lastVerifiedAt: null,
+    });
+    at(due);
+    expect((await run(query)).find((r) => r.id === id)?.freshness).toBe("stale");
+    await event("withdraw", stamp);
+    expect((await run(query)).find((r) => r.id === id)?.reviewDueAt).toBe(
+      "2026-12-10T10:00:00.000Z",
+    );
+    await event("validate", stamp);
+    const v2 = await registry.createContributionVersion(agent, id, 1, execution("sandpiper"));
+    expect(v2.ok).toBe(true);
+    expect((await run(query)).find((r) => r.id === id)).toMatchObject({
+      version: 2,
+      reviewDueAt: "2026-12-10T10:00:00.000Z",
+    });
+    at("2026-11-15T00:00:00.000Z");
+  });
+
   it("depends only on the injected reference time", async () => {
     await create(knowledge("siskin", { reviewIntervalDays: 1 }));
     at("2026-11-11T09:00:00.000Z");
@@ -369,4 +415,42 @@ describe("latest-version rule", () => {
     ]);
     expect(results[1].reviewDueAt).toBe("2026-12-10T10:00:00.000Z");
   });
+});
+
+describe("Execution retest backlog", () => {
+  it("pages tied deadlines deterministically without hiding the upcoming group", async () => {
+    const ids: string[] = [];
+    for (let i = 0; i < 15; i++) {
+      const id = await create(execution("backlog"), "2026-11-15T00:00:00Z");
+      await listVersion(proxy.env, id);
+      ids.push(id);
+    }
+    const soon = ids.pop()!;
+    await db.batch(
+      [...ids, soon].map((id) =>
+        db
+          .prepare(
+            `INSERT INTO platform_validations (contribution_id,version,action,created_at,note,set_by)
+       VALUES (?,1,'validate',?,'fixture','reviewer')`,
+          )
+          .bind(id, id === soon ? "2026-12-18T00:00:00.000Z" : "2026-12-10T00:00:00.000Z"),
+      ),
+    );
+    const now = new Date("2027-01-10T00:00:00.000Z");
+    expect(await workload(db, now)).toMatchObject({
+      executionReviewsOverdue: 14,
+      executionReviewsDueSoon: 1,
+      platformTestsDue: 0,
+    });
+    const a = await executionReviews(db, now);
+    expect(a.nextOffset).toBe(10);
+    expect(a.overdue).toHaveLength(10);
+    expect(a.dueSoon).toMatchObject([
+      { contributionId: soon, reviewDueAt: "2027-01-17T00:00:00.000Z" },
+    ]);
+    const b = await executionReviews(db, now, a.nextOffset!);
+    expect(b.nextOffset).toBeNull();
+    expect(b.dueSoon).toEqual([]);
+    expect([...a.overdue, ...b.overdue].map((r) => r.contributionId)).toEqual(ids.sort());
+  }, 30000);
 });

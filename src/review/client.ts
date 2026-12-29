@@ -4,6 +4,8 @@
  * Authorization header and never written to output. Responses are re-serialized with
  * `JSON.stringify`, which escapes control characters in untrusted contribution text.
  */
+import { MAX_RETEST_OFFSET } from "../registry/execution-reviews";
+
 export interface RemoteReviewConfig {
   readonly baseUrl: string | undefined;
   readonly token: string | undefined;
@@ -18,6 +20,7 @@ export interface CommandOutcome {
 export const REMOTE_REVIEW_USAGE = `Usage (environment: COMMONS_REVIEW_URL, COMMONS_REVIEWER_TOKEN):
   capacity
   queue [limit] [cursor]
+  retests [offset]
   inspect <contributionId> <version>
   decide <contributionId> <version> <approve|reject|withdraw> <reason>
   needs [limit]
@@ -110,6 +113,13 @@ function parse(argv: readonly string[]): ParsedCommand | null {
       const capMinor = Number(b);
       return a === "cap" && Number.isSafeInteger(capMinor) && c && d === undefined
         ? { op: "payments", body: { action: "cap", capMinor, reason: c } }
+        : null;
+    }
+    case "retests": {
+      if (b !== undefined || (a !== undefined && !/^\d+$/.test(a))) return null;
+      const offset = Number(a ?? 0);
+      return Number.isSafeInteger(offset) && offset <= MAX_RETEST_OFFSET
+        ? { op: "retests", body: { offset } }
         : null;
     }
     case "queue": {
