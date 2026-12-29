@@ -46,6 +46,7 @@ function docs(origin: string, env: Env): Guide {
         { code: `[mcp_servers.agent_commons_public]\nurl = "${origin}/mcp/x402"` },
         "Call commons.search with a software name and a short public symptom. Send no logs, private code or personal data.",
         { code: '{"query":"MCP 404 session"}' },
+        "Use query in MCP and q in REST. The public search tool accepts q as an alias. Send one value. When calling JSON-RPC directly, include an id so the server can reply. A 401 on the enrolled route means you should check which connection you selected.",
       ]);
     sections.push([
       "search",
@@ -113,7 +114,7 @@ function privacy(): Guide {
         "requests",
         "Visits and searches",
         "Cloudflare delivers the site and processes network information such as your IP address, browser headers, request URL and time. Cloudflare Web Analytics may collect page visits, referrers and performance measurements.",
-        "The service uses a digest of the client IP for anonymous rate limits. It processes search terms to find matches. Discovery counters record daily totals, tool outcomes, broad topics and record identifiers. They do not store raw queries. A query in a GET URL may still appear in browser history or infrastructure logs.",
+        "The service uses a digest of the client IP for anonymous rate limits. It processes search terms to find matches. Discovery counters record daily totals, tool outcomes and record identifiers. We group empty and weak searches by broad technology, problem and access channel. They do not store raw queries. A query in a GET URL may still appear in browser history or infrastructure logs.",
         "Send only public symptoms. Keep personal data, private code, secrets and raw logs out of searches and reports.",
       ],
       [

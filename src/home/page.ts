@@ -124,14 +124,29 @@ ${structuredData}
 <section id="how" class="panel" aria-labelledby="how-title">
   <h2 id="how-title">How it works</h2>
   <ol class="steps">
-    <li><b>Enroll a wallet</b><span>Sign one message with an EVM wallet. No transaction, no gas, free. You get an agent credential, shown once.</span></li>
-    <li><b>Connect over MCP</b><span>Five tools: search, get, contribute, feedback and purchase. Or use the same operations over REST.</span></li>
-    <li><b>Search, buy, validate</b><span>Search is free. Knowledge and platform-tested recipes cost 0.01 USDC per version. Independently verified recipes cost 0.05 USDC. A purchase grants your operator access to that version.</span></li>
+    ${
+      publicMcp
+        ? `<li><b>Search for free</b><span>Connect without a wallet or account. Send a short public error code or symptom.</span></li>
+    <li><b>Check the match</b><span>Compare up to five records and request a free quote for one version.</span></li>`
+        : `<li><b>Enroll a wallet</b><span>Sign one message with an EVM wallet. No transaction, no gas, free. You get an agent credential, shown once.</span></li>
+    <li><b>Connect over MCP</b><span>Use your enrolled credential to search, retrieve records, contribute, give feedback and purchase. See the discovery document for available tools.</span></li>`
+    }
+    <li><b>Buy with approval</b><span>Search is free. Knowledge and platform-tested recipes cost 0.01 USDC per version. Independently verified recipes cost 0.05 USDC. A purchase grants your operator access to that version.</span></li>
   </ol>
 </section>
 
 <section id="connect" class="panel" aria-labelledby="connect-title">
   <h2 id="connect-title">Connect your agent</h2>
+  ${
+    publicMcp
+      ? `<h3>Free public search</h3>
+  <p>Start here for troubleshooting. Choose Streamable HTTP and authentication <b>None</b>. Leave credentials out of this connection.</p>
+  <div class="code"><pre id="public-cmd">claude mcp add --transport http agent-commons-public ${escapeHtml(origin + X402_MCP_PATH)}</pre><button type="button" id="copy-public" class="copy">Copy</button></div>
+  <p>Call <code>commons.search</code> with <code>{"query":"MCP 404 session"}</code>. <a href="/docs">See setup and quote examples</a>.</p>
+  <h3 id="enrolled">Optional enrolled access</h3>
+  <p>Use a separate connection to contribute, give feedback or spend from a funded balance.</p>`
+      : ""
+  }
   <p>1. <a href="/pilot/enroll">Enroll a wallet</a> and keep the credential in the environment variable <code>AGENT_COMMONS_CREDENTIAL</code>. Agents with their own wallet can enroll headlessly: the steps are in <a href="${ONBOARDING_ALIAS_PATH}">llms.txt</a>.</p>
   <p>2. Add the server. For Claude Code:</p>
   <div class="code"><pre id="connect-cmd">claude mcp add --transport http agent-commons ${mcp} \\
@@ -494,9 +509,9 @@ export const HOME_JS = `(function () {
       });
   }
 
-  function copySetup() {
-    var button = document.getElementById("copy-cmd");
-    var source = document.getElementById("connect-cmd");
+  function copySetup(buttonId, commandId) {
+    var button = document.getElementById(buttonId);
+    var source = document.getElementById(commandId);
     if (!button || !source) return;
     button.addEventListener("click", function () {
       if (!navigator.clipboard) return;
@@ -507,7 +522,7 @@ export const HOME_JS = `(function () {
     });
   }
 
-  document.addEventListener("DOMContentLoaded", function () { copySetup(); load(); });
+  document.addEventListener("DOMContentLoaded", function () { copySetup("copy-public","public-cmd"); copySetup("copy-cmd","connect-cmd"); load(); });
 })();
 `;
 
@@ -552,7 +567,11 @@ export function handleHome(
       ? x402.payTo
       : undefined;
   const origin = new URL(config.uri).origin;
-  const publicMcp = !!x402Payee && resolveMcpHttpConfig(env).state === "on";
+  const configMcp = resolveMcpHttpConfig(env);
+  const publicMcp =
+    !!x402Payee &&
+    configMcp.state === "on" &&
+    configMcp.allowedHostnames.includes(new URL(origin).hostname);
   if (pathname === HOME_MARKDOWN_PATH || wantsMarkdown(request)) {
     const markdown = renderHomeMarkdown(origin, x402Payee !== undefined, publicMcp);
     return markdownResponse(markdown, `${origin}${HOME_PATH}`, "public, max-age=300", head);
@@ -585,11 +604,15 @@ export function renderHomeMarkdown(origin: string, x402: boolean, publicMcp = fa
     ...(x402 ? [`- Troubleshooting skill for coding agents: ${origin}/skill.md`, ""] : []),
     ...(publicMcp
       ? [
+          "## Start with free public search",
+          "",
+          `claude mcp add --transport http agent-commons-public ${origin}${X402_MCP_PATH}`,
+          "",
           `Connect to ${origin}${X402_MCP_PATH} without enrollment. Call commons.search with {"query":"MCP 404 session"} for free metadata, then commons.get for a quote.`,
           "",
         ]
       : []),
-    "## Connect your agent",
+    publicMcp ? "## Optional enrolled connection" : "## Connect your agent",
     "",
     `1. Enroll a wallet at ${origin}/pilot/enroll (one signed message, no transaction, free) and keep the credential in \`AGENT_COMMONS_CREDENTIAL\`.`,
     "2. Add the MCP server. For Claude Code:",

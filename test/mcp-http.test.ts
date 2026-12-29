@@ -363,7 +363,7 @@ describe("remote Streamable HTTP MCP endpoint", () => {
       expect(
         await db
           .prepare(
-            "SELECT count FROM demand_daily_counts WHERE event='enrolledEmpty' AND topic='other' AND test=1",
+            "SELECT count FROM search_gap_counts WHERE event='enrolledEmpty' AND topic='other' AND test=1",
           )
           .first("count"),
       ).toBe(1);
@@ -662,7 +662,8 @@ describe("remote Streamable HTTP MCP endpoint", () => {
   it("separates a malformed tool call from a completed search and keeps SDK inputs private", async () => {
     const agent = await createAgent();
     const headers = { Authorization: "Bearer " + agent.token };
-    const before = (await activity()).enrolled.searches;
+    const prior = (await activity()).enrolled;
+    const before = prior.searches;
     const response = await post(
       {
         jsonrpc: "2.0",
@@ -677,8 +678,16 @@ describe("remote Streamable HTTP MCP endpoint", () => {
     expect(stats.enrolled.searches).toEqual({
       ...before,
       attempts: before.attempts + 1,
-      withoutOutcome: before.withoutOutcome + 1,
     });
+    expect(stats.enrolled.searchDiagnostics.missingArgument).toBe(
+      prior.searchDiagnostics.missingArgument + 1,
+    );
+    expect(
+      await db
+        .prepare("SELECT * FROM mcp_call_issues")
+        .all()
+        .then((x) => JSON.stringify(x.results)),
+    ).not.toContain("sensitive-fixture");
     const rows = await db.prepare("SELECT * FROM mcp_daily_counts").all();
     expect(JSON.stringify(rows.results)).not.toContain("sensitive-fixture");
     await expect(

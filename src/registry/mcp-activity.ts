@@ -1,3 +1,4 @@
+import type { CallIssue } from "../mcp/call-issues";
 import { TEST_HEADER } from "./demand";
 
 type Endpoint = "public" | "enrolled";
@@ -13,6 +14,8 @@ type Stage =
   | "unknown";
 type Success = "success" | "empty" | "unchanged" | "quote" | "settled";
 type Failure =
+  | CallIssue
+  | "internalError"
   | "paymentRequired"
   | "paymentRejected"
   | "auth"
@@ -92,8 +95,8 @@ function stageOf(message: object, endpoint: Endpoint): Stage {
 }
 
 export interface McpActivity {
-  frame(message: object): void;
-  tool(status: number, success?: Success): Promise<void>;
+  frame(message: object, issue?: CallIssue): void;
+  tool(status: number, success?: Success | "internalError"): Promise<void>;
 }
 
 /**
@@ -111,7 +114,14 @@ export async function observeMcp(
   const enabled = request.method === "POST" && request.headers.get(TEST_HEADER) !== "1";
   const started = env.NOW?.() ?? new Date();
   let stage: Stage = "transport";
-  async function write(outcome: Outcome, operation: Stage = stage) {
+  let issue: CallIssue | undefined;
+  let finished = false;
+  async function finish(outcome: Outcome, issueTable = false) {
+    if (finished) return;
+    finished = true;
+    return write(outcome, stage, issueTable);
+  }
+  async function write(outcome: Outcome, operation: Stage = stage, issueTable = false) {
     if (!db || !enabled) return;
     try {
       const day = started.toISOString().slice(0, 10);
@@ -129,7 +139,7 @@ export async function observeMcp(
             .bind(day, endpoint, operation, outcome, supplied ? 0 : 1, supplied ? 1 : 0)
         : db
             .prepare(
-              `INSERT INTO mcp_daily_counts(day,endpoint,stage,outcome,count)
+              `INSERT INTO ${issueTable ? "mcp_call_issues" : "mcp_daily_counts"}(day,endpoint,stage,outcome,count)
            VALUES (?,?,?,?,1) ON CONFLICT(day,endpoint,stage,outcome) DO UPDATE SET count=count+1`,
             )
             .bind(day, endpoint, operation, outcome);
@@ -141,19 +151,25 @@ export async function observeMcp(
     }
   }
   const response = await handle({
-    frame(message) {
+    frame(message, problem) {
       stage = stageOf(message, endpoint);
+      if (stage === "search" || stage === "get" || stage === "other") issue = problem;
     },
     tool(status, success = "success") {
-      if (status === 402 && success === "quote") return write("quote");
-      return write(status >= 200 && status < 300 ? success : failure(status, endpoint));
+      if (status === 402 && success === "quote") return finish("quote");
+      if (success === "internalError") return finish("internalError", true);
+      return finish(status >= 200 && status < 300 ? success : failure(status, endpoint));
     },
   });
   // Disabled endpoints, auxiliary GET/DELETE probes and unrelated successful messages are excluded.
   if (!response.ok && response.status !== 404)
     await write(failure(response.status, endpoint), "transport");
-  else if (response.ok && stage !== "transport")
+  else if (response.ok && stage !== "transport") {
     await write(stage === "unknown" ? "unknownTool" : "request");
+    // Only a known pre-dispatch refusal is terminal. A valid SSE handler
+    // can still finish after the HTTP response has started.
+    if (issue) await finish(issue, true);
+  }
   return response;
 }
 
@@ -177,6 +193,16 @@ function summarize(rows: Row[]) {
     initialized: n("initialized"),
     discoverRequests: n("discover"),
     listRequests: n("list"),
+    searchDiagnostics: {
+      matched: n("search", "success"),
+      missingId: n("search", "missingId"),
+      missingArgument: n("search", "missingArgument"),
+      invalidArguments: n("search", "invalidArguments"),
+      unsupportedValue: n("search", "unsupportedValue"),
+      invalidQuery: n("search", "invalid"),
+      internalErrors: n("search", "internalError"),
+      disabled: n("search", "toolDisabled"),
+    },
     searches: {
       ...tools("search"),
       successful: n("search", "success") + n("search", "empty"),
@@ -203,7 +229,10 @@ export async function mcpActivitySummary(
     .prepare(
       `SELECT endpoint, stage, outcome, SUM(count) AS total,
     SUM(auth_missing) AS missing, SUM(auth_rejected) AS rejected
-  FROM mcp_daily_counts WHERE day >= ? AND day < ? GROUP BY endpoint,stage,outcome
+  FROM mcp_daily_counts WHERE day >= ?1 AND day < ?2 GROUP BY endpoint,stage,outcome
+  UNION ALL
+  SELECT endpoint,stage,outcome,SUM(count) AS total,0 AS missing,0 AS rejected
+  FROM mcp_call_issues WHERE day >= ?1 AND day < ?2 GROUP BY endpoint,stage,outcome
   ORDER BY total DESC,stage,outcome`,
     )
     .bind(sinceDay, untilDay)

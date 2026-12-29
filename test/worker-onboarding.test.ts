@@ -375,6 +375,33 @@ describe("public discovery documents", () => {
     expect(await rest.text()).not.toContain("publicMcp");
   });
 
+  it("starts with a public connection and preserves the v1 enrolled URL", async () => {
+    const doc = await (await fetchAt(DISCOVERY_PATH, live)).json();
+    expect(doc).toMatchObject({
+      defaultMcp: {
+        url: ORIGIN + "/mcp/x402",
+        auth: "none",
+        firstCall: { name: "commons.search", arguments: { query: "MCP 404 session" } },
+      },
+      mcp: { url: ORIGIN + "/mcp", auth: "bearer", enrollmentRequired: true },
+      auth: { scope: "enrolled" },
+    });
+    const guide = await (await fetchAt(ONBOARDING_ALIAS_PATH, live)).text();
+    expect(guide.indexOf(ORIGIN + "/mcp/x402")).toBeGreaterThan(0);
+    expect(guide.indexOf(ORIGIN + "/mcp/x402")).toBeLessThan(
+      guide.indexOf("Authorization: Bearer"),
+    );
+    for (const overrides of [
+      { MCP_HTTP: "off" },
+      { PILOT_MODE: "read-only" },
+      { MCP_ALLOWED_HOSTNAMES: "wrong.example" },
+    ]) {
+      expect(await (await fetchAt(DISCOVERY_PATH, { ...live, ...overrides })).json()).toMatchObject(
+        { defaultMcp: null },
+      );
+    }
+  });
+
   it("advertises both MCP remotes with distinct authentication", async () => {
     const ai = await fetchAt(mcp[1]!, live);
     expect(ai.headers.get("Content-Type")).toBe("application/ai-catalog+json");

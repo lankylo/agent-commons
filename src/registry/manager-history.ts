@@ -189,7 +189,10 @@ export async function saveDay(db: D1Database, snapshot: Snapshot, mode: "on" | "
 
 function measures(s: Snapshot) {
   const { contributors, nonSeedContributors, ...activity } = s.gross;
-  const auth = s.discovery?.mcp.activation?.enrolled.authentication;
+  const activation = s.discovery?.mcp.activation;
+  const auth = activation?.enrolled.authentication;
+  const pub = activation?.public;
+  const diagnostics = pub?.searchDiagnostics;
   const f = s.filtered;
   const traffic = f?.testCoverageEstablished ? f : null;
   return {
@@ -201,6 +204,24 @@ function measures(s: Snapshot) {
     successfulTools: s.discovery?.mcp.successfulTools ?? null,
     recordQuotes: s.discovery?.quotes.record ?? null,
     sampleProbes: s.discovery?.quotes.sample ?? null,
+    publicMcpReady: pub?.initialized ?? null,
+    publicMcpLists: pub?.listRequests ?? null,
+    publicMcpSearchAttempts: pub?.searches.attempts ?? null,
+    publicMcpMatched: pub ? pub.searches.successful - pub.searches.empty : null,
+    publicMcpEmpty: pub?.searches.empty ?? null,
+    publicMcpUnexplained: pub?.searches.withoutOutcome ?? null,
+    publicMcpArgumentIssues: diagnostics
+      ? diagnostics.missingArgument +
+        diagnostics.invalidArguments +
+        diagnostics.unsupportedValue +
+        diagnostics.invalidQuery
+      : null,
+    publicMcpMissingId: diagnostics?.missingId ?? null,
+    publicMcpInternalErrors: diagnostics?.internalErrors ?? null,
+    publicMcpReads: pub?.retrievals.attempts ?? null,
+    publicMcpQuotes: pub?.retrievals.quotes ?? null,
+    publicMcpDelivered: pub?.retrievals.delivered ?? null,
+    enrolledMcpReady: activation?.enrolled.initialized ?? null,
     missingHeaders: auth?.missing ?? null,
     rejectedHeaders: auth?.rejected ?? null,
     unclassified401: auth?.unclassified ?? null,

@@ -1,3 +1,4 @@
+import { callIssue } from "./call-issues";
 import type { McpActivity } from "../registry/mcp-activity";
 /**
  * x402 over MCP (docs/x402.md): a separate remote MCP endpoint that needs no credential and offers
@@ -48,9 +49,22 @@ export const X402_MCP_INSTRUCTIONS =
 export const X402_MCP_PAYMENT_REQUIRED = `Payment required: pay one of accepts and retry with the PaymentPayload in _meta["${X402_PAYMENT_META}"]`;
 
 const sourceHint = z
-  .literal("skill")
+  .literal("skill", {
+    error: 'Omit source unless invoking the troubleshooting skill. Only "skill" is supported.',
+  })
   .optional()
   .describe("Optional aggregate attribution for the Agent Commons troubleshooting skill.");
+const searchInputSchema = z.object({
+  source: sourceHint,
+  query: z
+    .string({
+      error:
+        'Use a single query string, e.g. {"query":"MCP 404 session"}. Avoid conflicting q and query values.',
+    })
+    .describe(
+      "Distinctive error code or keywords, up to 12 words and 256 characters. Omit secrets.",
+    ),
+});
 const getInputSchema = z.object({
   source: sourceHint.describe(
     "Optional skill attribution. Tagged quotes and payments are limited to 0.01 USDC per record.",
@@ -122,11 +136,11 @@ async function paidRead(
     response = await paidGet(args, paymentHeader(payment), source);
     body = await response.json();
   } catch {
-    await activity.tool(500);
+    await activity.tool(500, "internalError");
     return unavailable();
   }
   if (!isJson(body)) {
-    await activity.tool(500);
+    await activity.tool(500, "internalError");
     return unavailable();
   }
   const receipt = response.headers.get("PAYMENT-RESPONSE");
@@ -165,31 +179,32 @@ function createX402McpServer(
       {
         title: PUBLIC_SEARCH_TOOL.title,
         description: PUBLIC_SEARCH_TOOL.description,
-        inputSchema: z.object({
-          source: sourceHint,
-          query: z
-            .string()
-            .describe(
-              "Distinctive error code or keywords, up to 12 words and 256 characters. Omit secrets.",
-            ),
-        }),
+        inputSchema: searchInputSchema,
         annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: false },
       },
       async ({ query, source }) => {
-        const response = await search(query, source);
-        if (response?.ok || response?.status === 400) {
-          const body = await response.json<Json>();
-          await activity.tool(
-            response.status,
-            Array.isArray(body.results) && !body.results.length ? "empty" : "success",
+        try {
+          const response = await search(query, source);
+          if (response?.ok || response?.status === 400) {
+            const body = await response.json<Json>();
+            await activity.tool(
+              response.status,
+              Array.isArray(body.results) && !body.results.length ? "empty" : "success",
+            );
+            return toolResult(body, !response.ok);
+          }
+          await activity.tool(response?.status ?? 503);
+          return toolResult(
+            { error: { code: "search_unavailable", message: "Public search is unavailable." } },
+            true,
           );
-          return toolResult(body, !response.ok);
+        } catch {
+          await activity.tool(500, "internalError");
+          return toolResult(
+            { error: { code: "search_unavailable", message: "Public search is unavailable." } },
+            true,
+          );
         }
-        await activity.tool(response?.status ?? 503);
-        return toolResult(
-          { error: { code: "search_unavailable", message: "Public search is unavailable." } },
-          true,
-        );
       },
     );
   }
@@ -256,11 +271,39 @@ export async function handleX402McpHttp(
     return jsonRpcError(400, -32601, "Subscriptions are not supported.");
   }
 
-  deps.activity.frame(message);
+  const schemas = new Map<string, z.ZodType>([["commons.get", getInputSchema]]);
+  if (deps.search) schemas.set("commons.search", searchInputSchema);
+  // Accept the REST spelling only on the public search route. Preserve the
+  // advertised required query field and let the SDK reject conflicting input.
+  let forwardedText = text;
+  let conflict = false;
+  const params = message.params;
+  if (
+    deps.search &&
+    message.method === "tools/call" &&
+    isJson(params) &&
+    params.name === "commons.search" &&
+    isJson(params.arguments) &&
+    Object.hasOwn(params.arguments, "q")
+  ) {
+    const args = params.arguments;
+    conflict = Object.hasOwn(args, "query") && args.query !== args.q;
+    if (conflict) delete args.query;
+    else args.query = args.q;
+    delete args.q;
+    try {
+      forwardedText = JSON.stringify(message);
+    } catch {
+      return jsonRpcError(400, -32600, "Invalid request.");
+    }
+  }
+  const issue = callIssue(message, schemas);
+  deps.activity.frame(message, conflict && issue !== "missingId" ? "invalidArguments" : issue);
   const headers = new Headers(request.headers);
   headers.delete("Authorization");
   headers.delete("Cookie");
-  const forwarded = new Request(request.url, { method: "POST", headers, body: text });
+  if (forwardedText !== text) headers.delete("Content-Length");
+  const forwarded = new Request(request.url, { method: "POST", headers, body: forwardedText });
   const resourceUrl = new URL(X402_MCP_PATH, request.url).toString();
   const handler = createMcpHandler(() => createX402McpServer(deps, resourceUrl), {
     legacy: "stateless",

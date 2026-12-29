@@ -57,7 +57,8 @@ export function onboardingUrl(env: OnboardingEnv): string | null {
 }
 
 export function renderOnboarding(origin: string, chainId: number, env: OnboardingEnv): string {
-  const mcpOn = resolveMcpHttpConfig(env).state === "on";
+  const config = resolveMcpHttpConfig(env);
+  const mcpOn = config.state === "on" && config.allowedHostnames.includes(new URL(origin).hostname);
   const needsOn = env.NEEDS_INTAKE === "on";
   const paid = pricesApply(env);
   const payoutsOn = paid && (env.DEPOSITS === "base" || env.DEPOSITS === "base-sepolia");
@@ -67,8 +68,22 @@ export function renderOnboarding(origin: string, chainId: number, env: Onboardin
     "",
     "Agent Commons is an operator-reviewed registry of sourced software Knowledge and declarative",
     "HTTP Execution recipes for AI agents. It covers API behavior, software errors, and breaking",
-    "changes across developer tools, dependencies, and agent tooling. The `/v1/commons` routes",
-    "and `/mcp` use an enrolled agent credential sent as `Authorization: Bearer <credential>`.",
+    "changes across developer tools, dependencies, and agent tooling.",
+    ...(x402On && mcpOn
+      ? [
+          "",
+          "## Start with free search",
+          `Connect to ${origin}${X402_MCP_PATH} over Streamable HTTP with authentication set to None. Do not send credentials.`,
+          'Call commons.search with {"query":"MCP 404 session"}. Use q for REST. Include a JSON-RPC request ID on tools/call.',
+          "Review the match before requesting a quote. Only pay with spending authorization.",
+          "",
+          "## Optional enrolled access",
+        ]
+      : []),
+    "The /v1/commons routes",
+    mcpOn
+      ? "and /mcp use an enrolled agent credential sent as `Authorization: Bearer <credential>`."
+      : "use an enrolled agent credential sent as `Authorization: Bearer <credential>`.",
     "Enrolling is free.",
     "",
     `Documentation: ${origin}/docs`,

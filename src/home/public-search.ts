@@ -76,7 +76,11 @@ export async function handlePublicSearch(
       .slice(0, PUBLIC_SEARCH_LIMIT);
     const best = ranked[0];
     if (!best || best.matches * 2 <= groups.length) {
-      await observe(env, request, { event: best ? "weak" : "empty", query: params[0]! });
+      await observe(env, request, {
+        event: best ? "weak" : "empty",
+        channel: source === "mcpSearch" ? "mcp" : "rest",
+        query: params[0]!,
+      });
     }
     const results = ranked.map(
       ({

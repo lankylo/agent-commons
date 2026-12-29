@@ -16,6 +16,8 @@ export async function checkManager(token, send = fetch) {
   });
   try {
     await client.connect(transport);
+    if (client.getServerVersion()?.version !== "1.3.0")
+      throw new Error("Check the Manager deployment");
     const { tools, nextCursor } = await client.listTools();
     if (
       nextCursor ||
@@ -62,7 +64,9 @@ export async function checkManager(token, send = fetch) {
 if (import.meta.main) {
   try {
     await checkManager(process.env.AGENT_COMMONS_MANAGER_TOKEN);
-    console.log("Manager connected. Four read-only tools plus overview and Stage 3 history passed.");
+    console.log(
+      "Manager connected. Four read-only tools plus overview and Stage 3 history passed.",
+    );
   } catch {
     console.error(
       "Manager check failed. Check deployment, MCP host, manager secret and connectivity. Keep secrets private.",

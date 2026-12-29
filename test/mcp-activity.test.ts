@@ -65,6 +65,21 @@ it("reports late SSE outcomes on the original UTC day without waiting for D1 or 
   await Promise.all(pending);
 });
 
+it("counts a schema refusal once, even with a late callback", async () => {
+  const env = fixture();
+  let finish!: () => Promise<void>;
+  await observeMcp(post, "public", env, undefined, async (activity) => {
+    activity.frame(privateFrame, "missingArgument");
+    finish = () => activity.tool(200);
+    return new Response(null);
+  });
+  await finish();
+  expect(env.rows).toEqual([
+    ["2026-12-26", "public", "get", "request"],
+    ["2026-12-26", "public", "get", "missingArgument"],
+  ]);
+});
+
 it("records only header presence for enrolled POST 401s", async () => {
   const env = fixture();
   for (const headers of [

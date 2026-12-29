@@ -799,7 +799,7 @@ a payment. Run it after setting the reviewer URL and token. Both sections can in
 npm run --silent review:remote -- usage | python3 -c 'import json, sys
 a = json.load(sys.stdin)["discovery"]["mcp"]["activation"]
 if a is None:
-    sys.exit("MCP counters unavailable. Check migrations 0034 and 0035 on the bound database.")
+    sys.exit("MCP counters unavailable. Check migrations 0034, 0035 and 0039 on the bound database.")
 print(json.dumps(a, indent=2))'
 ```
 
@@ -812,8 +812,16 @@ acknowledgements use existing records. A zero can reflect missing history.
 - `searchGaps` counts empty public searches and weak public matches for REST and MCP. Weak means
   the highest ranked result covers at most half of the normalized query groups. This heuristic
   leaves ranking unchanged. `enrolledEmpty` counts empty enrolled searches before response
-  trimming. The first matching category wins (x402, MCP, CI, Cloudflare, Python, Node, containers,
-  Git, other). Counters store no query text, hashes, addresses, identities or request URLs.
+  trimming. The first matching technology and problem rules win independently.
+  Counters store no query text, hashes, addresses, identities or request URLs.
+- Migration 0039 adds `gapBreakdown.groups` for unmarked traffic, grouped by channel,
+  technology and problem. The ten leading groups show empty searches, weak matches and
+  distinct UTC days. Enrolled traffic combines REST and MCP. Legacy counts stay in
+  `searchGaps` only. See [MCP rollout and interpretation](mcp-search-rollout.md).
+- Inside `discovery.mcp.activation`, both endpoints expose `searchDiagnostics`.
+  A successful call can be empty. Missing IDs, missing or invalid arguments,
+  unsupported values, invalid queries, disabled tools and internal exceptions can
+  now be distinguished from unexplained attempts. An invalid transport is separate.
 - `topRecords` contains up to 50 currently listed titles and versions, ordered by purchases,
   explicit unsigned quotes, then total activity. HTML, Markdown and JSON count detail GETs
   separately. HEAD, redirects, missing records and empty sample probes are excluded. Bots and

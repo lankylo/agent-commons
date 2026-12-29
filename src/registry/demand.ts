@@ -1,35 +1,41 @@
+import { classifyGap, gapBreakdown } from "./search-gaps";
 import { X402_SAMPLE_TARGET } from "../payments/x402";
 
 export const TEST_HEADER = "X-Agent-Commons-Test";
-const TOPICS = [
-  ["x402", /\b(x402|usdc|payment-required)\b/i],
-  ["mcp", /\b(mcp|codex|claude)\b/i],
-  ["ci", /\b(ci|actions|workflow|runner)\b/i],
-  ["cloudflare", /\b(cloudflare|wrangler|d1|workers)\b/i],
-  ["python", /\b(python|pip|sqlalchemy|pydantic|pypi)\b/i],
-  ["node", /\b(node|npm|pnpm|yarn|typescript|undici)\b/i],
-  ["containers", /\b(docker|kubernetes|kubectl|k8s)\b/i],
-  ["git", /\b(git|github|gitlab)\b/i],
-] as const;
-
 type Observation =
-  | { event: "empty" | "weak" | "enrolledEmpty"; query: string }
+  | { event: "empty" | "weak"; query: string; channel: "mcp" | "rest" }
+  | { event: "enrolledEmpty"; query: string }
   | {
       event: "html" | "markdown" | "json" | "quote";
       record: { contributionId: string; version: number };
     };
 
 export function demandWrite(db: D1Database, day: string, item: Observation, test: boolean) {
-  const topic =
-    "query" in item ? (TOPICS.find(([, pattern]) => pattern.test(item.query))?.[0] ?? "other") : "";
-  const record = "record" in item ? item.record : null;
+  if ("query" in item) {
+    const { topic, problem } = classifyGap(item.query);
+    return db
+      .prepare(
+        `INSERT INTO search_gap_counts(day,event,channel,topic,problem,test,count)
+      VALUES (?,?,?,?,?,?,1) ON CONFLICT(day,event,channel,topic,problem,test)
+      DO UPDATE SET count=count+1`,
+      )
+      .bind(
+        day,
+        item.event,
+        item.event === "enrolledEmpty" ? "enrolled" : item.channel,
+        topic,
+        problem,
+        test ? 1 : 0,
+      );
+  }
+  const record = item.record;
   return db
     .prepare(
       `INSERT INTO demand_daily_counts(day,event,topic,record_id,version,test,count)
         VALUES (?,?,?,?,?,?,1) ON CONFLICT(day,event,topic,record_id,version,test)
         DO UPDATE SET count=count+1`,
     )
-    .bind(day, item.event, topic, record?.contributionId ?? "", record?.version ?? 0, test ? 1 : 0);
+    .bind(day, item.event, "", record.contributionId, record.version, test ? 1 : 0);
 }
 
 export async function observe(
@@ -72,7 +78,7 @@ export async function demandReport(db: D1Database, now: Date, sinceDay: string, 
     .prepare(
       `SELECT topic, SUM(IIF(event='empty',count,0)) AS empty,
     SUM(IIF(event='weak',count,0)) AS weak, SUM(IIF(event='enrolledEmpty',count,0)) AS enrolledEmpty
-    FROM demand_daily_counts WHERE day>=? AND test=0 AND topic<>''
+    FROM search_gaps WHERE day>=? AND test=0
     GROUP BY topic ORDER BY SUM(count) DESC, topic`,
     )
     .bind(sinceDay)
@@ -131,7 +137,9 @@ export async function demandReport(db: D1Database, now: Date, sinceDay: string, 
     .bind(excluded, now.toISOString())
     .first();
   const markedTests = await db
-    .prepare("SELECT COALESCE(SUM(count),0) AS n FROM demand_daily_counts WHERE day>=? AND test=1")
+    .prepare(
+      "SELECT (SELECT COALESCE(SUM(count),0) FROM demand_daily_counts WHERE day>=?1 AND test=1) + (SELECT COALESCE(SUM(count),0) FROM search_gap_counts WHERE day>=?1 AND test=1) AS n",
+    )
     .bind(sinceDay)
     .first<number>("n");
   return {
@@ -139,6 +147,7 @@ export async function demandReport(db: D1Database, now: Date, sinceDay: string, 
     walletFilterEnabled: wallets.length > 0,
     markedTests,
     searchGaps: topics.results,
+    gapBreakdown: await gapBreakdown(db, sinceDay),
     topRecords: records.results,
     commercial,
     currentNotices,
