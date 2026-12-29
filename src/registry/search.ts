@@ -39,7 +39,8 @@
  * available only through exact-version retrieval.
  *
  * Freshness (computed from persisted D1 metadata against an injected reference time):
- *   anchor       = the later of `asOf` and platform `lastVerifiedAt` (when set)
+ *   anchor       = the later of asOf and the applicable platform check (Knowledge source
+ *                  match or active same-version Execution validation)
  *   reviewDueAt  = anchor + `reviewIntervalDays` × 24 h (millisecond precision, UTC)
  *   freshness    = "current" when referenceTime < reviewDueAt, otherwise "stale"
  *                  (exactly at reviewDueAt is stale). An unparseable anchor is "stale" with a
@@ -69,6 +70,8 @@
  * the derived freshness state and review-due time; no indexed text, facts, summary, explanation,
  * objective, steps, R2 content, identities or hashes.
  */
+import { DAY_MS, reviewDueMs } from "./freshness";
+export { epochMs } from "./freshness";
 import type { ContributionFamily, ContributionId, ContributionRef } from "./envelope";
 import { EXECUTION_VERIFICATION_METHODS, SIDE_EFFECTS } from "./execution";
 import { PERMITTED_USES, VERIFICATION_METHODS } from "./knowledge";
@@ -99,7 +102,7 @@ export const EVIDENCE_TIERS = {
 export const SEARCH_RANKING = {
   /** Cap on Knowledge corroboration (distinct source URIs beyond the first). */
   maxCorroboration: 4,
-  msPerDay: 86_400_000,
+  msPerDay: DAY_MS,
 } as const;
 
 export type FreshnessState = "current" | "stale";
@@ -641,10 +644,6 @@ const tierCase = (column: string, tiers: Readonly<Record<string, number>>): stri
     .map(([method, tier]) => `WHEN '${method}' THEN ${tier}`)
     .join(" ")} ELSE 0 END`;
 
-/** Exact integer epoch milliseconds of an ISO timestamp column (NULL if unparseable). */
-export const epochMs = (expr: string): string =>
-  `CAST(ROUND((julianday(${expr}) - 2440587.5) * ${SEARCH_RANKING.msPerDay}) AS INTEGER)`;
-
 export class ContributionSearch {
   private readonly now: () => Date;
   private readonly listedOnly: boolean;
@@ -763,8 +762,7 @@ export class ContributionSearch {
         SELECT v.contribution_id AS id, v.version, v.family, v.content_type, v.title, v.purpose,
                v.as_of, v.created_at, v.review_interval_days,
                p.last_verified_at, p.reliability_score, p.consumer_count,
-               MAX(${epochMs("v.as_of")}, COALESCE(${epochMs("p.last_verified_at")}, ${epochMs("v.as_of")}))
-                 + v.review_interval_days * ${SEARCH_RANKING.msPerDay} AS review_due_ms,
+               ${reviewDueMs("v", "p")} AS review_due_ms,
                CASE v.family
                  WHEN 'knowledge' THEN ${tierCase("k.verification_method", EVIDENCE_TIERS.knowledge)}
                  ELSE ${tierCase("e.verification_method", EVIDENCE_TIERS.execution)}

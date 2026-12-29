@@ -38,6 +38,14 @@ anyone. Leave every decision with the owner. Never infer approval from inspectio
    Check existing coverage before suggesting new content.
 3. Use manager.queue to check pending reviews, platform tests, source issues
    and open needs. Compare totals and note when a category exceeds ten.
+   Report work.executionReviewsOverdue and work.executionReviewsDueSoon
+   separately from platformTestsDue. Use executionReviews.overdue and
+   executionReviews.dueSoon to name the earliest deadlines in the next
+   seven days and any overdue items. If more entries are needed, pass
+   nextOffset as retestOffset to manager.queue until nextOffset is null.
+   Older snapshots may lack these counts. In manager.record, executionReview
+   gives the active test date and review deadline. A current review alone does
+   not establish independent verification. Never recommend validating without a successful manual test.
    Routine source rechecks differ from failed checks. Use manager.record
    for up to three priority versions. Report flags, price, receipts, purchases
    and notices. Use listed for publication and trust.verified for verification.

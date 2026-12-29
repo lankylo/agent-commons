@@ -15,6 +15,7 @@
  * provenance, derived trust and latest source checks. `payments` reads or changes the platform
  * payment controls (emergency stop, reward cap) and `ledger` returns the platform ledger summary.
  */
+import { executionReviews, MAX_RETEST_OFFSET } from "../registry/execution-reviews";
 import { tokensMatch } from "../identity/token-comparison";
 import type { RegistryEnv } from "../registry/creation";
 import { linkNeed } from "../registry/needs-inbox";
@@ -679,6 +680,7 @@ export async function handleReview(request: Request, env: ReviewEnv): Promise<Re
   if (
     ![
       "queue",
+      "retests",
       "inspect",
       "decide",
       "capacity",
@@ -767,6 +769,25 @@ export async function handleReview(request: Request, env: ReviewEnv): Promise<Re
     if (op === "notify") return await notify(env, env.DB, now, body);
     if (op === "payouts" || op === "payout-sent" || op === "payout-reject") {
       return await payoutOp(op, env, env.DB, now, env.REVIEWER_ID, body);
+    }
+    if (op === "retests") {
+      const offset = body.offset === undefined ? 0 : body.offset;
+      if (
+        unknownFields(body, ["offset"]) ||
+        typeof offset !== "number" ||
+        !Number.isSafeInteger(offset) ||
+        offset < 0 ||
+        offset > MAX_RETEST_OFFSET
+      )
+        return fail(
+          400,
+          "invalid_request",
+          "Only a nonnegative retest offset within range is accepted.",
+        );
+      return reply(200, {
+        schemaVersion: "execution-reviews/v1",
+        ...(await executionReviews(env.DB, now(), offset)),
+      });
     }
     if (op === "queue") return await queue(reviewer, body);
     if (op === "inspect") return await inspect(reviewer, env.DB, now, body);

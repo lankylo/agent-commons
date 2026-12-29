@@ -423,6 +423,7 @@ describe("new-item notifications", () => {
     expect(text.startsWith("Agent Commons: daily summary")).toBe(true);
     expect(text).toContain("Manager signals");
     expect(text).toContain("Full reads");
+    expect(text).toContain("Execution retests overdue");
     expect(text).toContain("Public searches 0");
     expect(text).toContain("sample probes 0");
     expect(text).toContain(`Activity for ${at(START).slice(0, 10)} (UTC)`);
@@ -648,6 +649,8 @@ describe("manager signals", () => {
         payoutApprovals: 0,
         pendingReviews: 0,
         platformTestsDue: 0,
+        executionReviewsOverdue: 0,
+        executionReviewsDueSoon: 0,
         openNeedGroups: 0,
         awaitingCollection: 0,
       },
@@ -663,6 +666,12 @@ describe("manager signals", () => {
       snapshot: { ...base, day: utcDay(new Date(base.day), -i - 1), intelligence: null },
     }));
     const current = { ...base, filtered: { ...base.filtered, emptySearches: 5 } };
+    const maintenance = analyse(
+      { ...base, work: { ...base.work, executionReviewsOverdue: 4, executionReviewsDueSoon: 2 } },
+      past,
+      inputs,
+    );
+    expect(maintenance.findings.map((x) => x.key)).toEqual(["retests-overdue", "retests-soon"]);
     const first = analyse(current, past, inputs);
     expect(first).toMatchObject({
       baselineDays: 7,

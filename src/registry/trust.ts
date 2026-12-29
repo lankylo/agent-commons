@@ -22,7 +22,7 @@
  * operators have reported. `consumerCount` counts independent operators holding a retrieval
  * receipt. `lastVerifiedAt` moves only when every source matched.
  */
-import { epochMs, SEARCH_RANKING } from "./search";
+import { activeValidationAt, reviewDueMs } from "./freshness";
 
 export const TRUST_THRESHOLDS = {
   /** Independent operators needed for agreement, a dispute, a stale report or a score. */
@@ -100,9 +100,7 @@ const LATEST_CHECKS_CTE = `latest AS (
 )`;
 
 /** 1 when Agent Commons' latest decision on Execution version `v` is to validate it, else 0. */
-const PLATFORM_VALIDATED = (v: string) => `(COALESCE((SELECT pv.action FROM platform_validations pv
-     WHERE pv.contribution_id = ${v}.contribution_id AND pv.version = ${v}.version
-     ORDER BY pv.validation_id DESC LIMIT 1), '') = 'validate')`;
+const PLATFORM_VALIDATED = (v: "v") => `(${activeValidationAt(v)} IS NOT NULL)`;
 
 const FINDING = "json_extract(f.assessment_json, '$.finding')";
 const CORE = "f.dimension IN ('accuracy','outcome')";
@@ -211,10 +209,6 @@ const REFRESH_CONSUMERS_SQL = `UPDATE version_platform_state SET
  WHERE contribution_id = ?2 AND version = ?3
    AND consumer_count <> ${INDEPENDENT_CONSUMERS}`;
 
-const dueMs = (v: string, p: string): string =>
-  `(MAX(${epochMs(`${v}.as_of`)}, COALESCE(${epochMs(`${p}.last_verified_at`)}, ${epochMs(`${v}.as_of`)}))
-     + ${v}.review_interval_days * ${SEARCH_RANKING.msPerDay})`;
-
 /** ?1 JSON array of `{id, version}`, ?2 reference time in epoch milliseconds. */
 const READ_SQL = `SELECT v.contribution_id AS id, v.version AS version, v.family AS family,
        t.source_status AS source_status, t.source_checked_at AS source_checked_at,
@@ -224,8 +218,7 @@ const READ_SQL = `SELECT v.contribution_id AS id, v.version AS version, v.family
        COALESCE(t.stale_reports, 0) AS stale_reports,
        COALESCE(t.verified, 0) AS verified,
        ${PLATFORM_VALIDATED("v")} AS validated,
-       CASE WHEN ${dueMs("v", "p")} IS NULL OR ?2 >= ${dueMs("v", "p")} THEN 1 ELSE 0 END
-         AS overdue,
+       COALESCE(?2 >= ${reviewDueMs("v", "p")},1) AS overdue,
        (SELECT COUNT(*)
           FROM contribution_references r
           LEFT JOIN version_quality_states dq
@@ -242,7 +235,7 @@ const READ_SQL = `SELECT v.contribution_id AS id, v.version AS version, v.family
           JOIN version_platform_state dp
             ON dp.contribution_id = dv.contribution_id AND dp.version = dv.version
          WHERE r.from_contribution_id = v.contribution_id AND r.from_version = v.version
-           AND (${dueMs("dv", "dp")} IS NULL OR ?2 >= ${dueMs("dv", "dp")})) AS deps_stale
+           AND COALESCE(?2 >= ${reviewDueMs("dv", "dp")},1)) AS deps_stale
   FROM json_each(?1) j
   JOIN contribution_versions v
     ON v.contribution_id = json_extract(j.value, '$.id')

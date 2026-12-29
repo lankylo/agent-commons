@@ -1,4 +1,6 @@
 // Fixed reporting queries only. Never call review operations (even needs review purges data).
+import { executionReviews, executionReviewStatus } from "./execution-reviews";
+import { activeValidationAt, reviewDueMs } from "./freshness";
 import { recordEconomics } from "./manager-reads";
 import { utcDay } from "./manager-history";
 import { workload, OPEN_NEED, SOURCE_ISSUE, VALIDATION_DUE, VERSIONS_WITH_STATE } from "./workload";
@@ -32,7 +34,7 @@ export async function overview(db: D1Database, now: Date) {
   };
 }
 
-export async function queue(db: D1Database, now: Date) {
+export async function queue(db: D1Database, now: Date, retestOffset = 0) {
   // Each category has its own bound so one backlog cannot hide the others.
   const rows = await db
     .prepare(
@@ -56,7 +58,11 @@ export async function queue(db: D1Database, now: Date) {
     )
     .bind(now.toISOString())
     .all();
-  return { oldestTenPerTask: rows.results, openNeeds: needs.results };
+  return {
+    oldestTenPerTask: rows.results,
+    openNeeds: needs.results,
+    executionReviews: await executionReviews(db, now, retestOffset),
+  };
 }
 
 export async function recordReport(
@@ -69,17 +75,19 @@ export async function recordReport(
   const row = await db
     .prepare(
       `SELECT v.family,v.title AS untrustedTitle,q.state,q.updated_at AS stateAt,
+    ${activeValidationAt("v")} AS testedAt, ${reviewDueMs("v", "p")} AS due,
     v.created_at AS submittedAt,v.payload_bytes AS payloadBytes,
     (SELECT count(*) FROM contribution_versions a WHERE a.author_agent_id=v.author_agent_id
      AND a.created_at<v.created_at) AS earlierVersionsByAuthor,
     (SELECT count(*) FROM retrieval_receipts WHERE contribution_id=?1 AND version=?2) AS retrievalReceipts,
     (SELECT count(*) FROM purchase_entitlements p WHERE p.contribution_id=?1 AND p.version=?2
       AND NOT EXISTS (SELECT 1 FROM entitlement_revocations x WHERE x.purchase_entry_id=p.purchase_entry_id)) AS activePurchases
-    FROM ${VERSIONS_WITH_STATE} WHERE v.contribution_id=?1 AND v.version=?2`,
+    FROM ${VERSIONS_WITH_STATE} JOIN version_platform_state p ON p.contribution_id=v.contribution_id AND p.version=v.version WHERE v.contribution_id=?1 AND v.version=?2`,
     )
     .bind(id, version)
-    .first<{ family: ContentFamily; state: string }>();
+    .first<{ family: ContentFamily; state: string; testedAt: string | null; due: number | null }>();
   if (!row) return { found: false };
+  const { testedAt, due, ...record } = row;
   const trust = (await new TrustStore(db, () => now).read([{ id, version }])).get(
     trustKey(id, version),
   );
@@ -116,7 +124,11 @@ export async function recordReport(
     .all();
   return {
     found: true,
-    record: row,
+    record,
+    executionReview:
+      row.family === "execution"
+        ? executionReviewStatus(now, row.state === "listed_unverified", testedAt, due)
+        : null,
     listed: row.state === "listed_unverified",
     platformTested: isPlatformTested(trust),
     scope,

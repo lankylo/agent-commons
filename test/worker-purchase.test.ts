@@ -517,7 +517,7 @@ describe("contributor earnings", () => {
 
   it("rewards one external validator of a free Execution, then pays its contributor on use", async () => {
     const EXECUTION_PRICE = 1000;
-    // Like the paid price list: unverified Execution is free, verified Execution is priced.
+    // Synthetic price list for this test. Exercise both free and paid retrieval.
     const prices: PriceList = (family, verified) =>
       family === "execution" ? quote(verified ? EXECUTION_PRICE : 0, "USDC") : quote(PRICE, "USDC");
     const withPrices = { PRICE_LIST: prices };
@@ -619,6 +619,26 @@ describe("contributor earnings", () => {
         operator_id: owner.operatorId,
       },
     ]);
+
+    // Retesting the same version changes neither the sale nor the one-off reward.
+    const originalShare = await earnings(executionId);
+    const originalReward = await rewards();
+    const retest = await post(
+      "/v1/review/validate",
+      { contributionId: executionId, version: 1, note: "Repeated the test" },
+      REVIEW_TOKEN,
+      {
+        ...withPrices,
+        REVIEW_INTERFACE: "on",
+        REVIEWER_ID: "pilot-reviewer",
+        REVIEWER_TOKEN: REVIEW_TOKEN,
+        NOW: () => new Date(START + 86400000),
+      },
+    );
+    expect(retest.status).toBe(200);
+    expect(retest.body.trust.verified).toBe(true);
+    expect(await earnings(executionId)).toEqual(originalShare);
+    expect(await rewards()).toEqual(originalReward);
   });
 
   it("refuses rewards that break the rules, in D1", async () => {

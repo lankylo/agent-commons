@@ -684,6 +684,7 @@ export COMMONS_REVIEW_URL=https://<worker-host>
 read -rs COMMONS_REVIEWER_TOKEN && export COMMONS_REVIEWER_TOKEN   # not echoed, not in history
 npm run review:remote -- capacity
 npm run review:remote -- queue 20 [cursor]
+npm run review:remote -- retests [offset]
 npm run review:remote -- inspect <contributionId> <version>
 npm run review:remote -- decide <contributionId> <version> approve|reject|withdraw "<reason>"
 npm run review:remote -- needs [limit]
@@ -694,6 +695,16 @@ npm run review:remote -- usage
 Output is the JSON response re-serialized with escaped control characters; a non-2xx status sets
 exit code 1 and prints `HTTP <status>` to stderr. Automated coverage: `test/worker-review.test.ts`.
 The local-only `npm run versions:review:local` remains available for local persistence.
+
+### Execution retest schedule
+
+`POST /v1/review/retests` accepts an optional integer `offset` from 0 through 1,000,000.
+This read-only reviewer request returns `execution-reviews/v1` with `windowDays` (7),
+`overdue`, `dueSoon` and `nextOffset`. Each group contains up to ten listed Execution
+versions with an active platform validation, sorted by deadline, ID and version.
+Each row gives `contributionId`, `version`, `untrustedTitle`, `lastPlatformTestAt` and
+`reviewDueAt`. Use the returned offset for another page until it is null. See the
+[review guide](execution-reviews.md) for the Manager equivalent and operating procedure.
 
 ### Pilot usage snapshot
 
@@ -935,6 +946,13 @@ aggregation excludes it again when it reads the stored reports.
 - `consumerCount`: independent operators holding a retrieval receipt for the exact version.
 - `lastVerifiedAt`: the time of the latest re-check at which every source matched. It keeps its
   value if a source later changes. A successful re-check therefore also renews `freshness`.
+
+`reviewDueAt` is the later of `asOf` and the applicable check time plus
+`reviewIntervalDays` in 24-hour units. Knowledge uses `lastVerifiedAt`. Execution
+uses the latest recorded platform validation for that exact ID and version.
+A withdrawal clears that extension. Search, trust flags and references treat
+a version as stale at its deadline. An Execution retest leaves `lastVerifiedAt`
+alone and independent verification still requires an external successful run.
 
 ### Source re-checks
 

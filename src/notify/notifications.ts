@@ -300,6 +300,10 @@ function recommendations(s: Snapshot, scheduled: boolean) {
   if (w.pendingReviews) actions.push(`Inspect ${w.pendingReviews} pending contribution versions.`);
   if (w.sourceIssues) actions.push(`Inspect ${w.sourceIssues} Knowledge source issues.`);
   if (w.platformTestsDue) actions.push(`Review ${w.platformTestsDue} outstanding platform tests.`);
+  if (w.executionReviewsOverdue)
+    actions.push(`Retest ${w.executionReviewsOverdue} overdue Execution versions.`);
+  if (w.executionReviewsDueSoon)
+    actions.push(`Plan ${w.executionReviewsDueSoon} Execution retests due within seven days.`);
   if (w.openNeedGroups) actions.push(`Assess ${w.openNeedGroups} open needs groups.`);
   if (!f || !s.discovery?.mcp.activation)
     actions.push("Check missing reporting data before drawing conclusions.");
@@ -381,6 +385,11 @@ function briefing(
       "Waiting for you",
       [
         `Reviews ${w.pendingReviews}, validations ${w.platformTestsDue}`,
+        ...(w.executionReviewsOverdue === undefined
+          ? []
+          : [
+              `Execution retests overdue ${w.executionReviewsOverdue}, due within 7 days ${w.executionReviewsDueSoon}`,
+            ]),
         `Payouts to send ${w.payoutsToSend} (${usdc(w.payoutsMinor)})`,
         `Payouts awaiting operator approval ${w.payoutApprovals}`,
         `Notices awaiting collection ${w.awaitingCollection}. Unacknowledged by seed accounts ${w.seedUnacknowledged}, others ${w.otherUnacknowledged}`,
