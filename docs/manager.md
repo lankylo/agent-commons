@@ -1,6 +1,6 @@
 # Agent Commons Manager
 
-The owner can request an operations brief in a dedicated local ChatGPT or Codex desktop project. The private Worker endpoint supplies four reporting tools. Deploy from a separate trusted checkout in VS Code or Codespaces. For an existing pilot, follow the [Stage 3 rollout](manager-stage-3.md). The desktop project needs no checkout, Node installation, reviewer account, Cloudflare connection or GitHub permissions.
+The owner can request an operations brief in a dedicated local ChatGPT or Codex desktop project. The private Worker endpoint supplies four reporting tools. Deploy from a separate trusted checkout in VS Code or Codespaces. For a Stage 3 pilot, follow the [MCP and search rollout](mcp-search-rollout.md). The desktop project needs no checkout, Node installation, reviewer account, Cloudflare connection or GitHub permissions.
 
 The MCP endpoint enforces the read-only boundary. A client may still have access to unrelated tools through its own settings. Use a separate project, disable unrelated connectors in that session, and never give the manager a reviewer token, agent credential, wallet or broad Cloudflare access.
 
@@ -23,7 +23,7 @@ Keep the three existing triggers, `MCP_HTTP` set to `on` and `agent-commons.dev`
 
 ## 2. Upgrade the database and Worker
 
-Inspect the pending list. From PR #50 expect only `0038_manager_reads.sql`. PR #49 also needs `0037_manager_history.sql`. If the pilot still needs earlier migrations, check the environment and rollout first.
+Inspect the pending list. From PR #51 expect only `0039_search_signals.sql`. PR #50 also needs `0038_manager_reads.sql`. PR #49 also needs `0037_manager_history.sql`. If the pilot still needs earlier migrations, check the environment and rollout first.
 
 ```bash
 npx wrangler d1 migrations list DB --remote --config wrangler.pilot.local.jsonc
@@ -35,7 +35,7 @@ Apply the migration before deployment. Record the deployment only after Wrangler
 npx wrangler d1 migrations apply DB --remote --config wrangler.pilot.local.jsonc &&
 npx wrangler deploy --config wrangler.pilot.local.jsonc &&
 npx wrangler d1 execute DB --remote --config wrangler.pilot.local.jsonc \
-  --command "INSERT INTO manager_events(kind,label) VALUES ('deployment','pr-51 manager signals') ON CONFLICT(kind,label) DO NOTHING"
+  --command "INSERT INTO manager_events(kind,label) VALUES ('deployment','pr-52 mcp search signals') ON CONFLICT(kind,label) DO NOTHING"
 ```
 
 If just the last command fails, retry only that command. Existing installations can skip secret creation and run the [connection check](#check-the-existing-connection). Refresh only the local [desktop instructions](#update-an-existing-windows-shortcut). See [daily history](#daily-history) for verification and rollback.

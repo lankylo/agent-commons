@@ -1,10 +1,11 @@
+import { callIssue } from "./call-issues";
 import type { McpActivity } from "../registry/mcp-activity";
 import {
   createMcpHandler,
   originValidationResponse,
   validateHostHeader,
 } from "@modelcontextprotocol/server";
-import { createCommonsMcpServer, type WorkerDispatch } from "./server";
+import { createCommonsMcpServer, enrolledSchemas, type WorkerDispatch } from "./server";
 
 /** The single remote Streamable HTTP MCP endpoint. */
 export const MCP_PATH = "/mcp";
@@ -176,12 +177,17 @@ export async function handleMcpHttp(
 
   // Strip the credential before the SDK sees the request; tools receive it only through the
   // per-request server closure, and Worker bindings are a fresh object for this agent.
-  deps.activity.frame(message);
+  const toolEnv = deps.toolEnv(auth.agentId);
+  const inbox =
+    !!toolEnv &&
+    typeof toolEnv === "object" &&
+    "NEEDS_INTAKE" in toolEnv &&
+    toolEnv.NEEDS_INTAKE === "on";
+  deps.activity.frame(message, callIssue(message, enrolledSchemas(inbox)));
   const headers = new Headers(request.headers);
   headers.delete("Authorization");
   headers.delete("Cookie");
   const forwarded = new Request(request.url, { method: "POST", headers, body: text });
-  const toolEnv = deps.toolEnv(auth.agentId);
   const handler = createMcpHandler(
     () => createCommonsMcpServer(toolEnv, credential, deps.dispatch, deps.activity),
     {

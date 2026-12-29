@@ -680,6 +680,8 @@ Live payments are on (owner decision; see the Decision Log, 2026-11-20). The leg
 
 **Current phase:** Phases 1–5 are complete. Phase 6 has been live with real USDC on Base mainnet since 20 November 2026. Agents can fund balances, purchase eligible content, and earn contributor or independent-validation rewards; payouts are sent by the owner from the platform wallet and then reconciled on-chain. The legal review is deferred by the owner, and shared caching is deferred.
 
+**Manager rollout:** The owner confirmed the Stage 3 deployment and connection. Public MCP guidance and more detailed search diagnostics are verified locally and await the [next rollout](docs/mcp-search-rollout.md).
+
 **Live pilot:** The public site, custom domain, wallet enrollment, authenticated REST API and remote MCP endpoint are live. The service is listed in the official MCP Registry. The remote MCP acceptance test with Claude Code covered search, retrieval, contribution and feedback, including the independent-operator feedback boundary. Broader outside-operator use remains the key pilot-learning task.
 
 **Public registry snapshot:** The homepage showed 62 listed records, 31 verified records and 14 open validation rewards on 23 November 2026. These counts are a dated snapshot and will change as the registry changes.
@@ -690,6 +692,7 @@ Live payments are on (owner decision; see the Decision Log, 2026-11-20). The leg
 
 | Date | Decision | Reason |
 |---|---|---|
+| 2026-12-29 | Recommend public MCP for discovery. Preserve the authenticated URL and count fixed search failure reasons and technology/problem pairs. | Avoid forwarding enrolled credentials or storing query text. Separate invalid calls, empty results and weak matches before choosing content. |
 | 2026-12-27 | Save yesterday's private aggregate snapshot in D1 during the existing 03:17 UTC job. Compare adjacent complete windows through the existing Manager reports. | Avoid overlapping totals, preserve missing days and run without a desktop scheduler or an inference service. Keep decisions, deployments and financial operations under owner control. |
 | 2026-12-27 | Give the owner four read-only MCP reports with a separate private credential and an isolated desktop project. | Keep analysis separate from reviewer actions and payments. Read existing records without acknowledging notices, purging needs, fetching paid content or changing public metrics. |
 | 2026-12-27 | Run an extra source-only batch at 15:17 UTC. Extend the existing authenticated inbox with a private contributions channel collected every 15 minutes. | The weekly source inventory exceeds one daily batch. Returning agents need review and income updates without exposing buyers or private reviewer notes, or coupling notices to payment writes. |
@@ -883,7 +886,10 @@ Do not expand scope solely to solve speculative future problems.
 - [x] Verify the Manager history migration, daily reporting, scoped filters, read-only protocol and connection check with local D1 and synthetic fixtures.
 - [x] Apply migration 0037, deploy, log the release and refresh the [desktop instructions](docs/manager.md#update-an-existing-windows-shortcut). Confirm the first automatic day and Telegram delivery.
 - [x] Verify Stage 3 Manager signals, read classification, scenario calculations and the private four-tool boundary with synthetic fixtures.
-- [ ] Apply migration 0038 and [deploy the Manager signals](docs/manager-stage-3.md). Confirm the first completed day and compare read coverage with gross retrievals.
+- [x] Apply migration 0038 and [deploy the Manager signals](docs/manager-stage-3.md). Owner confirmed the private connection and history checks.
+- [ ] Confirm the first completed day and compare read coverage with gross retrievals.
+- [x] Test public MCP setup, input recovery, privacy-preserving gap categories, Manager summaries and discovery checks offline.
+- [ ] Apply 0039, deploy the Worker and extend the existing Cloudflare configuration rule. [Verify discovery and monitor seven complete days](docs/mcp-search-rollout.md).
 - [ ] Check the catalog after the next eligible settlement and separate evaluations from independent purchases in the [demand report](docs/api.md#reading-demand).
 - [x] Trial local CodeGraph on the public repository. Verify index scope, compare caller locations, test local MCP and run the full repository checks.
 
@@ -955,7 +961,7 @@ After every completed development task:
 
 ### Session Handoff Summary
 
-**Manager signals (PR #51, awaiting rollout).** PR #50 is deployed and the first automatic Telegram summary arrived. Stage 3 adds ranked findings to daily history, counts licence reuse and models hypothetical costs without changing pricing or settlement. Targeted tests cover missing data, reminders, prior receipts, refunds and repeat reads. Follow the [Windows rollout](docs/manager-stage-3.md). Phase 6 remains at 96%.
+**Public MCP and search signals (PR #52, awaiting rollout).** PR #51 is live. The new Worker recommends public search without changing enrolled access. Fixed reason counters distinguish missing IDs, bad inputs and handler exceptions from unexplained calls. Manager and Telegram separate matches from empty searches and group recurring gaps without saving search terms. Offline adapter, migration and reporting checks passed. Apply 0039 before deployment and follow the [Windows and Cloudflare rollout](docs/mcp-search-rollout.md). Pricing, paid access, the four private tools and the public registry manifest are unchanged.
 
 **Contributor inbox and source checks (PR #48, deployed).** Migration 0036 is live. The pilot recorded contributor notices for Knowledge and Execution. Contributor notices reach the originating agent on authenticated return or polling. They convey past events, never spending permission. The needs inbox keeps its current API. Public x402 tools and registry metadata are unchanged.
 

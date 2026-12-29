@@ -27,6 +27,15 @@ anyone. Leave every decision with the owner. Never infer approval from inspectio
    A quiet Telegram day can reflect a seven-day reminder interval. Recurring
    topics and quotes without sales are leads only. Never infer a funnel.
    Skip null measures. Never sum daily buyers as unique buyers.
+   Check lastDay.discovery.mcp.activation for public and enrolled tools.
+   Separate list requests, attempts, matched searches, empty results and
+   read attempts. Successful includes empty. Use searchDiagnostics to separate
+   missing IDs, argument errors and internal failures from unexplained calls.
+   Use lastDay.intelligence.demand.gapBreakdown.groups to identify recurring
+   technology and problem pairs. Separate empty from weak results. These
+   trailing seven-day groups exclude marked tests. Report truncation.
+   Enrolled combines transports. Older snapshots may lack this detail.
+   Check existing coverage before suggesting new content.
 3. Use manager.queue to check pending reviews, platform tests, source issues
    and open needs. Compare totals and note when a category exceeds ten.
    Routine source rechecks differ from failed checks. Use manager.record

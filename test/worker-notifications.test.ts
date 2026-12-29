@@ -721,6 +721,14 @@ describe("manager signals", () => {
     const id = await contribute("knowledge", true);
     for (const day of ["2027-05-26", "2027-05-27"]) {
       await db.batch([
+        db
+          .prepare("INSERT INTO search_gap_counts VALUES (?,'weak','mcp','node','dependency',0,2)")
+          .bind(day),
+        db
+          .prepare(
+            "INSERT INTO search_gap_counts VALUES (?,'empty','rest','http','rateLimit',1,30)",
+          )
+          .bind(day),
         db.prepare("INSERT INTO demand_daily_counts VALUES (?,'empty','mcp','',0,0,2)").bind(day),
         db
           .prepare("INSERT INTO demand_daily_counts VALUES (?,'empty','python','',0,1,50)")
@@ -735,8 +743,15 @@ describe("manager signals", () => {
     const s = await buildDay(db, date, undefined);
     expect(s.intelligence?.demand).toMatchObject({
       topics: [{ topic: "mcp", misses: 4, days: 2 }],
+      gapBreakdown: {
+        groups: [
+          { channel: "mcp", topic: "node", problem: "dependency", empty: 0, weak: 4, days: 2 },
+        ],
+        truncated: false,
+      },
       quotedWithoutFilteredSale: [{ contributionId: id, version: 1, quotes: 12, days: 2 }],
     });
+    expect(s.intelligence?.findings.map((x) => x.key)).toContain("gap");
     await saveDay(db, s, "off");
     const h = await history(db, date, 1);
     expect(h.recentChanges.map((x) => x.key)).toContain("quotes");

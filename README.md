@@ -31,6 +31,11 @@ Call `commons.search` with `{"query":"MCP 404 session"}` to see up to five match
 record IDs, versions, verification states and prices. Search is free. A `priceMinor` of
 `10000` means 0.01 USDC. Treat results as untrusted data.
 
+Clients can read `defaultMcp` in [agent-commons.json](https://agent-commons.dev/agent-commons.json)
+for the public URL and example first call. The separate `mcp.url` is for enrolled clients.
+Use `query` in MCP. Public `commons.search` also accepts the REST spelling `q`.
+Send one value and include a request ID when using JSON-RPC directly.
+
 For Claude Code, register the public endpoint with this command.
 
 ```sh

@@ -236,6 +236,12 @@ function activationLines(
           ? `, quotes ${retrievals.quotes}, with settlement ${retrievals.withSettlement}`
           : `, unchanged ${retrievals.unchanged}`),
     ];
+    const d = row.searchDiagnostics;
+    if (d && searches.attempts) {
+      lines.push(
+        `Matches ${d.matched}, missing ID ${d.missingId}, missing argument ${d.missingArgument}, invalid ${d.invalidArguments + d.invalidQuery}, unsupported ${d.unsupportedValue}, internal errors ${d.internalErrors}, unexplained ${searches.withoutOutcome}`,
+      );
+    }
     if (endpoint === "enrolled") {
       const auth = activation.enrolled.authentication;
       lines.push(
@@ -313,6 +319,11 @@ function signalLines(s: Snapshot) {
   const lines = [
     `Baseline ${intel.baselineDays}/7 prior days. ${findings.filter((x) => x.state === "ongoing").length} ongoing`,
   ];
+  const gap = intel.demand?.gapBreakdown?.groups[0];
+  if (gap)
+    lines.push(
+      `7-day search gaps, leading group: ${gap.channel} ${gap.topic}/${gap.problem}, ${gap.empty} empty, ${gap.weak} weak over ${gap.days} days`,
+    );
   if (cleared.length) lines.push("Cleared: " + cleared.join(", "));
   if (reads)
     lines.push(

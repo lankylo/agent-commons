@@ -175,6 +175,40 @@ it("carries forward one prior-read marker per licence without inventing historic
   }
 });
 
+it("retains legacy gaps and auth counts with constrained, additive diagnostics", () => {
+  const old = freshDb("0039");
+  try {
+    old.exec(`
+    INSERT INTO demand_daily_counts VALUES ('2026-12-28','empty','other','',0,0,4);
+    INSERT INTO mcp_daily_counts VALUES ('2026-12-28','enrolled','transport','auth',10,9,1);
+    `);
+    old.exec(migrationSql("0039_search_signals.sql"));
+    expect(old.prepare("SELECT channel,problem,count FROM search_gaps").all()).toEqual([
+      { channel: "legacy", problem: "legacy", count: 4 },
+    ]);
+    expect(old.prepare("SELECT auth_missing,auth_rejected FROM mcp_daily_counts").get()).toEqual({
+      auth_missing: 9,
+      auth_rejected: 1,
+    });
+    expect(() =>
+      old.exec(
+        "INSERT INTO search_gap_counts VALUES ('2026-12-29','empty','mcp','other','query text',0,1)",
+      ),
+    ).toThrow(/CHECK/);
+    expect(() =>
+      old.exec(
+        "INSERT INTO mcp_call_issues VALUES ('2026-12-29','public','search','query text',1)",
+      ),
+    ).toThrow(/CHECK/);
+    old.exec(
+      "INSERT INTO search_gap_counts VALUES ('2026-12-29','empty','mcp','http','rateLimit',0,2)",
+    );
+    expect(old.prepare("SELECT SUM(count) as n FROM search_gaps").get()).toEqual({ n: 6 });
+  } finally {
+    old.close();
+  }
+});
+
 describe("clean migration", () => {
   it("preserves existing discovery counts and starts MCP activity empty on upgrade", () => {
     const old = freshDb("0034");
@@ -246,6 +280,8 @@ describe("clean migration", () => {
         "discovery_daily_counts",
         "skill_daily_counts",
         "mcp_daily_counts",
+        "mcp_call_issues",
+        "search_gap_counts",
         "version_platform_state",
         "version_public_previews",
         "version_quality_decisions",

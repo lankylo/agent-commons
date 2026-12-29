@@ -329,6 +329,11 @@ describe("homepage", () => {
     for (const path of ["/", "/index.md"]) {
       const page = await (await fetchAt(path, enabled, undefined, domain)).text();
       expect(page).toContain(origin + "/mcp/x402");
+      expect(page.indexOf("agent-commons-public " + origin + "/mcp/x402")).toBeGreaterThan(0);
+      expect(page.indexOf(origin + "/mcp/x402")).toBeLessThan(
+        page.indexOf("AGENT_COMMONS_CREDENTIAL"),
+      );
+      expect(page).not.toContain("Five tools");
       expect(page).toContain("commons.search");
     }
     expect(html).toContain(`discovery/merchant?payTo=${payee}`);
@@ -896,17 +901,24 @@ describe("public board feed", () => {
     const report = await demandReport(db, new Date(START + 86400000), "2026-11-23", []);
     expect(report).toMatchObject({
       markedTests: 1,
+      gapBreakdown: {
+        groups: expect.arrayContaining([
+          { channel: "rest", topic: "mcp", problem: "other", empty: 0, weak: 1, days: 1 },
+          { channel: "rest", topic: "x402", problem: "other", empty: 1, weak: 0, days: 1 },
+        ]),
+      },
       topRecords: [{ version: 1, html: 1, markdown: 1, json: 1, quotes: 0 }],
       searchGaps: [
         { topic: "mcp", weak: 1, empty: 0 },
         { topic: "x402", empty: 1, weak: 0 },
       ],
     });
-    const stored = await db.prepare("SELECT * FROM demand_daily_counts").all();
+    const stored = await db.prepare("SELECT * FROM search_gap_counts").all();
     expect(JSON.stringify(stored.results)).not.toContain("privatewords");
     await expect(
       observe({ DB: {} as D1Database }, new Request(ORIGIN), {
         event: "empty",
+        channel: "rest",
         query: "privatewords",
       }),
     ).resolves.toBeUndefined();

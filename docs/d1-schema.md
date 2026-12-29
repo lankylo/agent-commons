@@ -437,3 +437,14 @@ agent ID, payload or exact timestamp is copied. A zero-count `prior` marker
 preserves evidence of access under an existing licence. Counters have no
 automatic expiry. Removing older buckets would invalidate repeat classification.
 There are no billing triggers. See [Manager signals](manager-stage-3.md).
+
+## Search and MCP signals (migration 0039)
+
+`mcp_call_issues` stores daily counts by endpoint, stage and fixed reason.
+Combine these at report time with `mcp_daily_counts` which still owns attempts,
+known HTTP outcomes and authentication counters. The tables use disjoint outcomes.
+`search_gap_counts` stores daily empty and weak totals by constrained channel,
+technology, problem and test flag. `search_gaps` combines the new rows with
+legacy gap rows in `demand_daily_counts` for existing topic totals. It assigns
+no new problem to historical data. No raw queries, hashes, user identifiers,
+headers or payloads are added. Pricing, grants and accounting are unchanged.

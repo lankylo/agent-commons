@@ -60,7 +60,8 @@ const PUBLIC_DOCUMENTS = new Set([
 ]);
 
 export function renderDiscovery(origin: string, chainId: number, env: OnboardingEnv) {
-  const mcpOn = resolveMcpHttpConfig(env).state === "on";
+  const config = resolveMcpHttpConfig(env);
+  const mcpOn = config.state === "on" && config.allowedHostnames.includes(new URL(origin).hostname);
   const payments = resolvePaymentsMode(env.PAYMENTS) ?? null;
   const paid = payments === "sandbox" || payments === "live";
   const network = env.DEPOSITS === "base" || env.DEPOSITS === "base-sepolia" ? env.DEPOSITS : null;
@@ -72,6 +73,19 @@ export function renderDiscovery(origin: string, chainId: number, env: Onboarding
       "Operator-reviewed software knowledge and reusable HTTP test recipes for AI agents. " +
       "Covers API behavior, software errors, and breaking changes in developer and agent tooling.",
     registryName: REGISTRY_NAME,
+    // Preserve mcp.url for v1 integrations that already attach a bearer token.
+    defaultMcp:
+      mcpOn && x402On
+        ? {
+            url: origin + X402_MCP_PATH,
+            transport: "streamable-http",
+            auth: "none",
+            tools: ["commons.search", "commons.get"],
+            firstCall: { name: "commons.search", arguments: { query: "MCP 404 session" } },
+            instructions:
+              "Search for free without credentials. Quote before payment. Use a separate enrolled connection for contributions and account actions.",
+          }
+        : null,
     discovery: {
       ...(x402On
         ? { skill: origin + "/skill.md", skillsIndex: origin + "/.well-known/skills/index.json" }
@@ -97,10 +111,17 @@ export function renderDiscovery(origin: string, chainId: number, env: Onboarding
       signature: "EIP-191 personal_sign of an ERC-4361 message",
       chainId,
     },
-    auth: { type: "bearer", header: "Authorization", format: "Bearer <credential>" },
+    auth: {
+      scope: "enrolled",
+      type: "bearer",
+      header: "Authorization",
+      format: "Bearer <credential>",
+    },
     mcp: mcpOn
       ? {
           url: `${origin}${MCP_PATH}`,
+          auth: "bearer",
+          enrollmentRequired: true,
           transport: "streamable-http",
           tools: enrolledTools(env.NEEDS_INTAKE === "on"),
         }
@@ -163,7 +184,8 @@ export function renderDiscovery(origin: string, chainId: number, env: Onboarding
 
 /** The public discovery documents share the same switches and canonical URLs as the guide. */
 function describeService(path: string, origin: string, env: OnboardingEnv) {
-  const mcp = resolveMcpHttpConfig(env).state === "on";
+  const config = resolveMcpHttpConfig(env);
+  const mcp = config.state === "on" && config.allowedHostnames.includes(new URL(origin).hostname);
   const paid = publicSearchConfigOf(env);
   if (path === AI_CATALOG || path === MCP_CARD) {
     if (!mcp) return null;

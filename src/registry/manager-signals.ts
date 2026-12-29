@@ -1,3 +1,4 @@
+import { gapBreakdown } from "./search-gaps";
 import { X402_SAMPLE_TARGET } from "../payments/x402";
 import { testWallets } from "./demand";
 import { readTotals } from "./manager-reads";
@@ -12,7 +13,7 @@ async function demandSignals(db: D1Database, start: string, end: string, wallets
   const topics = await db
     .prepare(
       `SELECT topic, SUM(count) AS misses, COUNT(DISTINCT day) AS days
-    FROM demand_daily_counts WHERE test=0 AND event IN ('empty','enrolledEmpty')
+    FROM search_gaps WHERE test=0 AND event IN ('empty','enrolledEmpty')
     AND day>=? AND day<? GROUP BY topic HAVING SUM(count)>=3 AND COUNT(DISTINCT day)>=2
     ORDER BY misses DESC,topic LIMIT 3`,
     )
@@ -48,6 +49,7 @@ async function demandSignals(db: D1Database, start: string, end: string, wallets
     start,
     through: offset(end, -1),
     topics: topics.results,
+    gapBreakdown: await gapBreakdown(db, start, end),
     quotedWithoutFilteredSale: records.results,
   };
 }
@@ -268,6 +270,36 @@ export function analyse(s: DailyFacts, history: Saved[], inputs: Inputs): Intell
     pending === null ? null : pending >= 2 ? pending : 0,
     `Trace ${pending} MCP calls without recorded outcomes. Check telemetry first.`,
   );
+  const issues = m
+    ? [m.public, m.enrolled].reduce((n, x) => {
+        const d = x.searchDiagnostics;
+        return (
+          n +
+          d.missingArgument +
+          d.invalidArguments +
+          d.unsupportedValue +
+          d.missingId +
+          d.invalidQuery
+        );
+      }, 0)
+    : null;
+  observe(
+    "search-input",
+    "watch",
+    "medium",
+    issues === null ? null : issues >= 2 ? issues : 0,
+    `Inspect ${issues} malformed MCP searches. Check the request ID, query and required arguments.`,
+  );
+  const errors = m
+    ? m.public.searchDiagnostics.internalErrors + m.enrolled.searchDiagnostics.internalErrors
+    : null;
+  observe(
+    "search-errors",
+    "warning",
+    "high",
+    errors,
+    `Check ${errors} internal MCP search errors before interpreting demand.`,
+  );
   const rejected = m?.enrolled.authentication.rejected ?? null;
   observe(
     "credentials",
@@ -352,6 +384,29 @@ export function analyse(s: DailyFacts, history: Saved[], inputs: Inputs): Intell
       `Check public search ${direction}. ${f?.publicSearches} vs ${avg.toFixed(1)} daily over 7 days. Check bots and releases.`,
     );
   }
+  const recurring = (d: Inputs["demand"] | undefined) =>
+    d?.gapBreakdown?.groups.find(
+      (g) => g.days >= 2 && g.empty + g.weak >= 3 && (g.topic !== "other" || g.problem !== "other"),
+    );
+  const gap = recurring(inputs.demand);
+  const lastGap = recurring(prior?.intelligence?.demand);
+  if (
+    gap &&
+    lastGap &&
+    (gap.topic !== lastGap.topic ||
+      gap.problem !== lastGap.problem ||
+      gap.channel !== lastGap.channel)
+  )
+    active.delete("gap");
+  observe(
+    "gap",
+    "watch",
+    "low",
+    inputs.demand ? (gap ? gap.empty + gap.weak : 0) : null,
+    gap
+      ? `Inspect ${gap.channel} searches for ${gap.topic} / ${gap.problem}. ${gap.empty} empty and ${gap.weak} weak over ${gap.days} days. Check existing coverage first.`
+      : "",
+  );
   const topic = inputs.demand?.topics[0];
   const priorTopic = prior?.intelligence?.demand?.topics[0];
   if (topic && priorTopic && topic.topic !== priorTopic.topic) active.delete("topic");
@@ -359,8 +414,10 @@ export function analyse(s: DailyFacts, history: Saved[], inputs: Inputs): Intell
     "topic",
     "watch",
     "low",
-    inputs.demand ? (topic?.misses ?? 0) : null,
-    `Inspect recurring gaps in ${topic?.topic} (${topic?.misses} misses on ${topic?.days} days).`,
+    inputs.demand ? (gap ? null : (topic?.misses ?? 0)) : null,
+    topic?.topic === "other"
+      ? "Review unclassified search coverage. There is no specific content request here."
+      : `Inspect recurring gaps in ${topic?.topic} (${topic?.misses} misses on ${topic?.days} days).`,
   );
   const interest = inputs.demand?.quotedWithoutFilteredSale[0];
   const priorInterest = prior?.intelligence?.demand?.quotedWithoutFilteredSale[0];
