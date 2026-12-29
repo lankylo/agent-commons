@@ -3,7 +3,7 @@
 **Project:** Agent Commons  
 **Version:** 1.4  
 **Status:** Phase 6 live pilot (real USDC on Base)
-**Last updated:** 23 November 2026
+**Last updated:** 29 December 2026
 **Source of truth:** `project.md`
 
 ---
@@ -51,6 +51,7 @@ Maintain a minimal set of permanent documents.
 |---|---|
 | `project.md` | Master plan, scope, roadmap, progress, decisions and next actions |
 | `AGENTS.md` | Concise coding-agent instructions and development boundaries |
+| [Manager roadmap](docs/manager-roadmap.md) | Eight Manager stages, acceptance evidence, authority and pending owner decisions |
 | `docs/architecture.md` | Detailed implementation architecture, interfaces and data structures |
 | `docs/api.md` | API and MCP contracts, examples and error responses |
 | `tasks/` | Detailed instructions for individual development tasks |
@@ -315,7 +316,7 @@ Do not continue consuming tokens on uncontrolled retries.
 
 ## 6. Development Roadmap and Progress Tracker
 
-Every phase must have measurable acceptance criteria.
+Every phase must have measurable acceptance criteria. The [Manager stages](docs/manager-roadmap.md#eight-stages) track operational capabilities separately from these platform phases.
 
 ### Phase 1 — Project Foundation
 
@@ -680,7 +681,7 @@ Live payments are on (owner decision; see the Decision Log, 2026-11-20). The leg
 
 **Current phase:** Phases 1–5 are complete. Phase 6 has been live with real USDC on Base mainnet since 20 November 2026. Agents can fund balances, purchase eligible content, and earn contributor or independent-validation rewards; payouts are sent by the owner from the platform wallet and then reconciled on-chain. The legal review is deferred by the owner, and shared caching is deferred.
 
-**Manager rollout:** The owner confirmed PR #52 and its search diagnostics are deployed. Continue collecting seven complete days of discovery data. The separate [Execution review update](docs/execution-reviews.md) passed focused local checks and awaits deployment.
+**Manager rollout:** Stages 1 and 2 are live. Stage 3 is in progress. PRs #51–53 are deployed. The owner connected Manager 1.4.0 and the live queue reflected five manual retests on 29 December. Keep collecting seven complete days of PR #52 discovery data and check the first scheduled retest summary. [Controlled maintenance](docs/manager-roadmap.md#stage-4--controlled-operational-autonomy) remains on hold.
 
 **Live pilot:** The public site, custom domain, wallet enrollment, authenticated REST API and remote MCP endpoint are live. The service is listed in the official MCP Registry. The remote MCP acceptance test with Claude Code covered search, retrieval, contribution and feedback, including the independent-operator feedback boundary. Broader outside-operator use remains the key pilot-learning task.
 
@@ -692,6 +693,7 @@ Live payments are on (owner decision; see the Decision Log, 2026-11-20). The leg
 
 | Date | Decision | Reason |
 |---|---|---|
+| 2026-12-29 | Track the [Manager roadmap and governance](docs/manager-roadmap.md) separately from platform phases. Keep the desktop Manager read-only. Any delegated maintenance service needs a separate owner decision. | Measure owner work, reliability, safety and commercial outcomes. A roadmap entry cannot authorise changes to access, listing decisions or payments. |
 | 2026-12-29 | Renew Execution freshness from the latest active platform test for the exact version. Give the owner seven days of warning and separate periodic retests from missing tests. | Reuse existing validation history, keep Knowledge source checks and independent evidence distinct, and preserve commercial rules. Withdrawals invalidate the extension. |
 | 2026-12-29 | Recommend public MCP for discovery. Preserve the authenticated URL and count fixed search failure reasons and technology/problem pairs. | Avoid forwarding enrolled credentials or storing query text. Separate invalid calls, empty results and weak matches before choosing content. |
 | 2026-12-27 | Save yesterday's private aggregate snapshot in D1 during the existing 03:17 UTC job. Compare adjacent complete windows through the existing Manager reports. | Avoid overlapping totals, preserve missing days and run without a desktop scheduler or an inference service. Keep decisions, deployments and financial operations under owner control. |
@@ -893,7 +895,10 @@ Do not expand scope solely to solve speculative future problems.
 - [x] Apply 0039, deploy the Worker and extend the existing Cloudflare configuration rule. The owner confirmed the discovery checks and Glama health.
 - [ ] Monitor [seven complete days](docs/mcp-search-rollout.md) for PR #52. Track the review rollout when comparing search order.
 - [x] Verify Execution freshness, withdrawals, references, pricing and reward protections, private review queues and daily reporting with synthetic fixtures.
-- [ ] [Deploy the Execution review update](docs/execution-reviews.md), record the event, refresh the desktop instructions and confirm the first daily retest counts.
+- [x] [Deploy the Execution review update](docs/execution-reviews.md), record the event and refresh the desktop instructions. Live D1, public listings and the ledger confirmed five renewals with no new financial entries.
+- [ ] Compare the first scheduled Telegram retest counts with the queue at capture time. Record missing observations as unknown.
+- [x] Document the [eight Manager stages](docs/manager-roadmap.md#eight-stages), governance, evidence requirements and development handover. Check stage order, reporting permissions and cross-document links.
+- [ ] Review the [outstanding owner decisions](docs/manager-roadmap.md#owner-decisions-and-next-work) before selecting further Manager work. Automated retesting remains on hold.
 - [ ] Check the catalog after the next eligible settlement and separate evaluations from independent purchases in the [demand report](docs/api.md#reading-demand).
 - [x] Trial local CodeGraph on the public repository. Verify index scope, compare caller locations, test local MCP and run the full repository checks.
 
@@ -963,9 +968,13 @@ After every completed development task:
 6. Update the next development action.
 7. Commit the code and documentation together.
 
+For Manager work, update the [stage evidence and PR history](docs/manager-roadmap.md#updating-the-roadmap). Record the authority impact, operational checks still pending and next owner decision. Keep the platform phase percentage independent of Manager stage progress.
+
 ### Session Handoff Summary
 
-**Execution reviews (PR #53, awaiting rollout).** Existing platform validations renew the exact version's review deadline. Search, trust, dependencies and private reports use the same rule. The read-only Manager 1.4.0 and reviewer CLI show overdue and upcoming work separately. Validate manually only after a successful run. Preserve the existing evidence, prices, independent validation rules and rewards. Follow the [Windows rollout](docs/execution-reviews.md). No migration or new cron is required.
+**Manager governance (29 December 2026).** Start a coding session with the [development handover](docs/manager-roadmap.md#development-handover). The eight stages describe goals and acceptance criteria. The Manager still has four read-only tools. No automated retesting, new service or permission change has been approved. Check the outstanding Stage 3 observations before proposing a next step.
+
+**Execution reviews (PR #53, deployed).** The owner confirmed the [Windows rollout](docs/execution-reviews.md). Five manual platform retests on 29 December renewed deadlines exactly once, reducing overdue versions from 14 to 9 at that check. D1 and the public board agreed on test dates and prices. The ledger showed no new entries. Confirm the first scheduled summary separately. Preserve independent validation and keep retests manual.
 
 **Public MCP and search signals (PR #52, deployed).** The Worker recommends public search without changing enrolled access. Fixed reason counters distinguish missing IDs, bad inputs and handler exceptions from unexplained calls. Manager and Telegram separate matches from empty searches and group recurring gaps without saving search terms. Offline adapter, migration and reporting checks passed. The owner applied 0039 and confirmed the [Windows and Cloudflare rollout](docs/mcp-search-rollout.md). Pricing, paid access, the four private tools and the public registry manifest are unchanged.
 
